@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>VeriMesh — Agent Trust Network</title>
+<title>VeriMesh — Cryptographic Agent Trust Network</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -13,18 +13,27 @@
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }
-  main { max-width: 1060px; margin: 0 auto; padding: 48px 28px 80px; }
-  header { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px; padding-bottom: 24px; border-bottom: 1.5px solid #000000; margin-bottom: 32px; }
+  main { max-width: 1120px; margin: 0 auto; padding: 48px 28px 80px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px; padding-bottom: 24px; border-bottom: 1.5px solid #000000; margin-bottom: 28px; }
   .eyebrow { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: #666666; margin-bottom: 6px; }
-  h1 { font-size: 32px; font-weight: 600; letter-spacing: -0.03em; color: #000000; }
-  .sub { font-size: 14px; color: #555555; margin-top: 4px; }
-  .status-pill { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 11px; border: 1px solid #000000; }
+  h1 { font-size: 34px; font-weight: 600; letter-spacing: -0.03em; color: #000000; }
+  .sub { font-size: 14px; color: #555555; margin-top: 4px; max-width: 640px; }
+  .status-pill { font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 11px; border: 1px solid #000000; }
   .status-pill.solid { background: #000000; color: #ffffff; }
+  .status-pill.warn { border-style: dashed; background: #f2f2f2; color: #000000; }
 
-  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 32px; }
-  button {
-    font-family: inherit; font-size: 12.5px; font-weight: 500; padding: 9px 14px;
-    background: #ffffff; color: #111111; border: 1px solid #111111; cursor: pointer;
+  /* Minimal monochrome trust flow */
+  .flow { display: grid; grid-template-columns: 1fr 48px 1fr 48px 1fr; align-items: center; margin-bottom: 28px; padding: 18px 20px; border: 1px solid #e5e5e5; background: #fafafa; }
+  .node { border: 1px solid #111111; background: #ffffff; padding: 12px 14px; }
+  .node .k { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: #666666; }
+  .node .t { font-size: 14px; font-weight: 600; margin-top: 2px; }
+  .node .d { font-size: 11px; color: #555555; margin-top: 2px; }
+  .arrow { text-align: center; font-size: 11px; color: #555555; font-family: ui-monospace, monospace; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; align-items: center; }
+  select, button {
+    font-family: inherit; font-size: 12.5px; font-weight: 500; padding: 9px 13px;
+    background: #ffffff; color: #111111; border: 1px solid #111111; border-radius: 0; cursor: pointer;
   }
   button:hover { background: #f2f2f2; }
   button.primary { background: #000000; color: #ffffff; }
@@ -32,40 +41,52 @@
   button.muted { border-color: #cccccc; color: #444444; }
   button.sm { padding: 4px 9px; font-size: 11px; }
 
+  .output { border: 1px solid #000000; background: #ffffff; padding: 20px 22px; margin-bottom: 36px; display: none; }
+  .output.show { display: block; }
+  .out-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+  .out-summary { font-size: 13.5px; color: #222222; margin-bottom: 10px; }
+  .out-kv { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+  .kv { border: 1px solid #e0e0e0; background: #fafafa; padding: 6px 10px; font-size: 11.5px; }
+  .kv b { color: #000000; }
+  details { margin-top: 8px; }
+  summary { font-size: 11.5px; color: #555555; cursor: pointer; }
+  pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; white-space: pre-wrap; margin-top: 8px; padding: 12px; background: #f7f7f7; border: 1px solid #e5e5e5; color: #222222; max-height: 280px; overflow-y: auto; }
+
   section { margin-bottom: 44px; }
   .sec-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
   h2 { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; color: #000000; }
-  .note { font-size: 12px; color: #666666; }
+  .note { font-size: 11.5px; color: #666666; }
 
-  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-  th { text-align: left; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: #666666; padding: 0 8px 10px 0; border-bottom: 1px solid #000000; }
-  td { padding: 11px 8px 11px 0; border-bottom: 1px solid #efefef; vertical-align: top; }
-  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: #333333; background: #f4f4f4; padding: 1px 4px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 780px; }
+  th { text-align: left; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: #666666; padding: 0 12px 10px 0; border-bottom: 1px solid #000000; }
+  td { padding: 11px 12px 11px 0; border-bottom: 1px solid #efefef; vertical-align: top; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: #222222; background: #f4f4f4; padding: 1px 4px; }
   .tag { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 7px; display: inline-block; border: 1px solid #000000; }
   .tag.ACTIVE { background: #000000; color: #ffffff; }
   .tag.PAUSED { background: #ffffff; color: #000000; }
   .tag.REVOKED { background: #f2f2f2; color: #555555; border-style: dashed; border-color: #666666; }
 
-  .output { border: 1px solid #e0e0e0; background: #fafafa; padding: 18px 20px; font-size: 13px; margin-bottom: 36px; display: none; }
-  .output.show { display: block; }
-  .output pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; white-space: pre-wrap; margin-top: 10px; color: #222222; }
-
   .ledger { border-top: 1px solid #e0e0e0; }
-  .entry { display: grid; grid-template-columns: 46px 145px 110px 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px solid #f0f0f0; font-size: 12px; }
+  .entry { display: grid; grid-template-columns: 44px 148px 112px 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px solid #f0f0f0; font-size: 12px; }
   .entry .seq { color: #888888; font-family: ui-monospace, monospace; }
   .entry .etype { font-weight: 600; font-size: 10.5px; letter-spacing: 0.04em; }
   .entry .actor { color: #555555; font-family: ui-monospace, monospace; font-size: 11px; }
 
-  @media (max-width: 760px) { .entry { grid-template-columns: 1fr; gap: 2px; } }
+  @media (max-width: 780px) {
+    .flow { grid-template-columns: 1fr; gap: 8px; }
+    .arrow { transform: rotate(90deg); }
+    .entry { grid-template-columns: 1fr; gap: 2px; }
+  }
 </style>
 </head>
 <body>
 <main>
   <header>
     <div>
-      <div class="eyebrow">Dumroo.ai Hackathon &middot; Problem 2</div>
+      <div class="eyebrow">Dumroo.ai Hackathon 2026 &middot; Problem 2</div>
       <h1>VeriMesh</h1>
-      <div class="sub">Ed25519 identity, autonomous discovery, Sybil-resistant trust, and tamper-evident audit for AI agents.</div>
+      <div class="sub">Ed25519 identity, autonomous discovery, Sybil-resistant trust, and tamper-evident audit for autonomous AI agents.</div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;">
       <span class="status-pill" id="ledgerPill">Ledger: checking</span>
@@ -73,20 +94,43 @@
     </div>
   </header>
 
+  <div class="flow">
+    <div class="node"><div class="k">01 &middot; Requester</div><div class="t">Atlas Researcher</div><div class="d">org_edu_alpha &middot; cited facts</div></div>
+    <div class="arrow">Ed25519<br/>&rarr;</div>
+    <div class="node"><div class="k">02 &middot; Auto-Discovered</div><div class="t">Quill Author</div><div class="d">org_edu_beta &middot; lesson + quiz</div></div>
+    <div class="arrow">Ed25519<br/>&rarr;</div>
+    <div class="node"><div class="k">03 &middot; Independent Verifier</div><div class="t">Aegis Verifier</div><div class="d">org_verify_gamma &middot; receipt</div></div>
+  </div>
+
   <div class="controls">
-    <button class="primary" onclick="callApi('/api/task/run', '3-Agent Collaborative Task')">Run 3-Agent Task</button>
+    <select id="topicSelect" aria-label="Lesson topic">
+      <option value="photosynthesis">Topic: Photosynthesis</option>
+      <option value="states_of_matter">Topic: States of Matter</option>
+      <option value="simple_circuits">Topic: Simple Circuits</option>
+    </select>
+    <button class="primary" onclick="runTask()">Run 3-Agent Task</button>
     <button onclick="callApi('/api/attack/impersonation', 'Attack 1: Impersonation')">Attack 1: Impersonation</button>
-    <button onclick="callApi('/api/attack/sybil', 'Attack 2: Fake Reviews (Sybil)')">Attack 2: Fake Reviews</button>
+    <button onclick="callApi('/api/attack/sybil', 'Attack 2: Sybil Ring')">Attack 2: Sybil Ring</button>
+    <button onclick="callApi('/api/attack/collusion', 'Attack 2b: Cross-Owner Collusion')">Attack 2b: Collusion</button>
     <button onclick="callApi('/api/attack/bad_work', 'Attack 3: Bad Work')">Attack 3: Bad Work</button>
     <button class="muted" onclick="verifyLedger()">Verify Ledger</button>
+    <button class="muted" onclick="tamperLedger()">Simulate Log Tamper</button>
     <button class="muted" onclick="killSwitch()">Emergency Stop</button>
     <button class="muted" onclick="resumeAll()">Resume All</button>
     <button class="muted" onclick="resetNet()">Reset</button>
   </div>
 
   <div class="output" id="outBox">
-    <strong id="outTitle"></strong>
-    <pre id="outBody"></pre>
+    <div class="out-head">
+      <strong id="outTitle" style="font-size:14.5px;"></strong>
+      <span class="tag ACTIVE" id="outBadge"></span>
+    </div>
+    <div class="out-summary" id="outSummary"></div>
+    <div class="out-kv" id="outKv"></div>
+    <details>
+      <summary>Inspect raw signed JSON payload</summary>
+      <pre id="outBody"></pre>
+    </details>
   </div>
 
   <section>
@@ -94,19 +138,14 @@
       <h2>Registered Agents</h2>
       <span class="note" id="agentCount"></span>
     </div>
-    <table>
-      <thead>
-        <tr>
-          <th>Agent</th>
-          <th>DID &amp; Owner</th>
-          <th>Capabilities &amp; Permissions</th>
-          <th>Trust &amp; Stake</th>
-          <th>Status</th>
-          <th>Control</th>
-        </tr>
-      </thead>
-      <tbody id="agentRows"></tbody>
-    </table>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Agent</th><th>DID &amp; Owner</th><th>Capabilities &amp; Permissions</th><th>Trust &amp; Stake</th><th>Status</th><th>Control</th></tr>
+        </thead>
+        <tbody id="agentRows"></tbody>
+      </table>
+    </div>
   </section>
 
   <section>
@@ -119,14 +158,19 @@
 </main>
 
 <script>
-function showOutput(title, obj) {
+function showOutput(title, badge, summary, kvs, rawObj) {
   document.getElementById('outTitle').textContent = title;
-  document.getElementById('outBody').textContent = JSON.stringify(obj, null, 2);
+  document.getElementById('outBadge').textContent = badge;
+  document.getElementById('outSummary').textContent = summary;
+  document.getElementById('outKv').innerHTML = kvs.map(([k, v]) => `<div class="kv"><b>${k}:</b> ${v}</div>`).join('');
+  document.getElementById('outBody').textContent = JSON.stringify(rawObj, null, 2);
   document.getElementById('outBox').classList.add('show');
 }
 
 function renderState(s) {
-  document.getElementById('ledgerPill').textContent = s.ledger_integrity.ok ? 'Ledger: verified' : 'Ledger: tampered';
+  const lp = document.getElementById('ledgerPill');
+  lp.textContent = s.ledger_integrity.ok ? 'Ledger: verified' : `Ledger: TAMPERED`;
+  lp.className = s.ledger_integrity.ok ? 'status-pill' : 'status-pill warn';
   const sys = document.getElementById('sysPill');
   sys.textContent = s.emergency_stopped ? 'Stopped' : 'Active';
   sys.className = s.emergency_stopped ? 'status-pill' : 'status-pill solid';
@@ -135,7 +179,7 @@ function renderState(s) {
 
   document.getElementById('agentRows').innerHTML = s.agents.map(a => {
     const scores = Object.entries(a.trust_scores).map(([k, v]) => `${k}: ${Number(v).toFixed(3)}`).join('<br/>');
-    const toggleBtn = a.status === 'ACTIVE'
+    const btns = a.status === 'ACTIVE'
       ? `<button class="sm" onclick="setStatus('${a.agent_id}','PAUSED')">Pause</button> <button class="sm muted" onclick="setStatus('${a.agent_id}','REVOKED')">Revoke</button>`
       : `<button class="sm" onclick="setStatus('${a.agent_id}','ACTIVE')">Restore</button>`;
     return `
@@ -145,12 +189,11 @@ function renderState(s) {
         <td>${a.capabilities.join(', ')}<br/><span class="note">${a.allowed_actions.join(', ')}</span></td>
         <td>${scores}<br/><span class="note">stake: ${a.stake_balance}</span></td>
         <td><span class="tag ${a.status}">${a.status}</span></td>
-        <td style="white-space:nowrap;">${toggleBtn}</td>
+        <td style="white-space:nowrap;">${btns}</td>
       </tr>`;
   }).join('');
 
-  const entries = [...s.ledger].reverse();
-  document.getElementById('ledgerRows').innerHTML = entries.map(e => `
+  document.getElementById('ledgerRows').innerHTML = [...s.ledger].reverse().map(e => `
     <div class="entry">
       <div class="seq">#${e.seq}</div>
       <div class="etype">${e.event_type}</div>
@@ -160,23 +203,59 @@ function renderState(s) {
   `).join('');
 }
 
-async function load() {
-  const s = await (await fetch('/api/state')).json();
-  renderState(s);
+async function load() { renderState(await (await fetch('/api/state')).json()); }
+
+async function runTask() {
+  const topic = document.getElementById('topicSelect').value;
+  const data = await (await fetch('/api/task/run', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ topic })
+  })).json();
+  renderState(data.state);
+  const r = data.result;
+  if (!r.ok) {
+    showOutput('Task Blocked', 'STOPPED', `Reason: ${r.reason}`, [['Status', 'Blocked by human control']], r);
+    return;
+  }
+  showOutput(
+    `3-Agent Collaborative Task (${r.topic})`,
+    r.verification.passed ? 'VERIFIED' : 'FAILED',
+    `${r.research_agent} → ${r.author_agent} → ${r.verifier_agent} completed "${r.lesson.title}" with ${r.lesson.citations.length} grounded citations and ${r.lesson.quiz.length} verified MCQs.`,
+    [
+      ['Quality', r.verification.quality_score],
+      ['Author Trust', `${r.reputation_update.before} → ${r.reputation_update.after}`],
+      ['Receipt', r.receipt.receipt_id],
+      ['Peer Review', r.review_outcome ? r.review_outcome.reason : 'none'],
+    ],
+    r
+  );
 }
+
 async function callApi(url, title) {
   const data = await (await fetch(url, { method: 'POST' })).json();
   renderState(data.state);
-  showOutput(title, data.result);
+  const r = data.result;
+  const kvs = Object.entries(r.reputation_impact || {}).map(([k, v]) => [k, v]);
+  showOutput(title, r.blocked ? 'BLOCKED' : 'PARTIAL', `${r.what_attacker_tried} — Honest limit: ${r.honest_limit}`, kvs, r);
 }
+
+async function tamperLedger() {
+  const data = await (await fetch('/api/ledger/tamper', { method: 'POST' })).json();
+  renderState(data.state);
+  showOutput('Simulated Audit Ledger Tampering', data.result.integrity_ok ? 'VALID' : 'DETECTED',
+    'Modified entry #1 directly in memory. SHA-256 hash-chain verification immediately detected the mismatch.',
+    [['Tampered Seq', '#' + data.result.tampered_seq], ['Integrity', data.result.detail]], data.result);
+}
+
 async function setStatus(id, status) {
   const data = await (await fetch(`/api/agents/${id}/status`, {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ status, reason: 'human_ui_control' })
   })).json();
   renderState(data.state);
-  showOutput(`Human Control: ${id} -> ${status}`, data.result);
+  showOutput(`Human Control: ${id}`, status, `Updated agent status from ${data.result.from} to ${data.result.to}.`, [['Agent', id], ['New Status', status]], data.result);
 }
+
 async function killSwitch() { renderState(await (await fetch('/api/kill-switch', { method: 'POST' })).json()); }
 async function resumeAll() { renderState(await (await fetch('/api/resume-all', { method: 'POST' })).json()); }
 async function resetNet() {
@@ -185,7 +264,9 @@ async function resetNet() {
 }
 async function verifyLedger() {
   const r = await (await fetch('/api/ledger/verify')).json();
-  showOutput('SHA-256 Hash-Chain Integrity Verification', r);
+  showOutput('SHA-256 Hash-Chain Verification', r.ok ? 'VERIFIED' : 'TAMPERED',
+    r.ok ? 'Every SHA-256 link in the audit ledger recomputed cleanly.' : 'Chain integrity broken!',
+    [['Result', r.detail]], r);
 }
 
 load();

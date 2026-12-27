@@ -8,10 +8,10 @@
 ```bash
 pip install -r requirements.txt
 
-# 1. Run full test suite (8 tests: collab, 3 attacks, decay, kill switch, ledger tampering)
+# 1. Run full test suite (12 tests: 3 topics, 4 attacks incl. collusion, clock-skew, decay, kill switch, ledger tampering)
 python3 -m pytest -v
 
-# 2. Run end-to-end CLI demo (3-agent task + all 3 attacks + kill switch + ledger check)
+# 2. Run end-to-end CLI demo (3-agent task + all attacks + kill switch + ledger tamper check)
 python3 demo.py
 
 # 3. Launch live monochrome interactive web control center
@@ -27,9 +27,10 @@ python3 -m uvicorn server:app --reload --port 8080
 | `verimesh/models.py` | Typed `AgentProfile` (owners, capabilities, least-privilege permissions, stake), `TaskContract`, `TaskReceipt`, `VerificationResult`, `Review`. |
 | `verimesh/trust.py` | **Capability-scoped, time-decaying, Sybil-resistant** reputation engine (self-review ban, same-owner block, signed-receipt gating, `1/sqrt(cluster)` weight, `0.5^k` collusion decay, burst flag, **3× asymmetric bad-work slashing**). |
 | `verimesh/discovery.py` | Autonomous partner selection by utility (`0.65·trust + 0.25·reliability + 0.10·stake`), honoring `ACTIVE` status, permissions, `min_trust`, and distinct `owner_id` for verifiers. |
-| `verimesh/agents.py` | 3 cooperating EdTech agents (`Atlas` researcher, `Quill` lesson author, `Aegis` independent verifier) + bad-work simulator (`Quirk`). |
-| `verimesh/audit.py` | **Bonus:** append-only **SHA-256 hash-chained audit ledger** with live `verify_integrity()`. |
-| `verimesh/attacks.py` | Executable Attack 1 (`Impersonation`), Attack 2 (`Fake Reviews / Sybil Ring`), Attack 3 (`Bad Work`). |
+| `verimesh/corpus.py` | Offline K-12 Grade 8 Science corpus (3 topics, 15 cited facts): `photosynthesis`, `states_of_matter`, `simple_circuits`. |
+| `verimesh/agents.py` | 3 cooperating EdTech agents (`Atlas` researcher, `Quill` lesson author, `Aegis` independent verifier) across all 3 topics + bad-work simulator (`Quirk`). |
+| `verimesh/audit.py` | **Bonus:** append-only **SHA-256 hash-chained audit ledger** with live `verify_integrity()` + tamper simulation endpoint. |
+| `verimesh/attacks.py` | Executable Attack 1 (`Impersonation`), Attack 2 (`Fake Reviews / Sybil Ring`), **Attack 2b (`Cross-Owner Collusion`)**, Attack 3 (`Bad Work`). |
 | `server.py` + `static/index.html` | FastAPI backend + calm monochrome black-and-white control center. |
 
 ## What We Left Out (and Why)

@@ -12,9 +12,11 @@ from pydantic import BaseModel
 
 from verimesh.attacks import (
     run_attack_bad_work,
+    run_attack_cross_owner_collusion,
     run_attack_impersonation,
     run_attack_sybil_fake_reviews,
 )
+from verimesh.corpus import TOPICS
 from verimesh.models import AgentStatus
 from verimesh.network import VeriMeshNetwork, build_default_network
 
@@ -34,9 +36,18 @@ class StatusBody(BaseModel):
     reason: str = "operator_action"
 
 
+class TaskBody(BaseModel):
+    topic: str = "photosynthesis"
+
+
 @app.get("/")
 def home() -> FileResponse:
     return FileResponse(str(ROOT / "static" / "index.html"))
+
+
+@app.get("/api/topics")
+def get_topics():
+    return {"topics": TOPICS}
 
 
 @app.get("/api/state")
@@ -51,8 +62,9 @@ def reset_network():
 
 
 @app.post("/api/task/run")
-def run_task():
-    result = _net().run_collaborative_lesson_task(topic="photosynthesis")
+def run_task(body: TaskBody = TaskBody()):
+    topic = body.topic if body.topic in TOPICS else "photosynthesis"
+    result = _net().run_collaborative_lesson_task(topic=topic)
     return {"result": result, "state": _net().snapshot()}
 
 
@@ -62,12 +74,23 @@ def run_attack(attack_name: str):
     runners = {
         "impersonation": run_attack_impersonation,
         "sybil": run_attack_sybil_fake_reviews,
+        "collusion": run_attack_cross_owner_collusion,
         "bad_work": run_attack_bad_work,
     }
     if attack_name not in runners:
         raise HTTPException(status_code=404, detail=f"Unknown attack '{attack_name}'")
     result = runners[attack_name](net)
     return {"result": result, "state": net.snapshot()}
+
+
+@app.post("/api/ledger/tamper")
+def tamper_ledger():
+    net = _net()
+    if len(net.ledger._entries) < 2:
+        raise HTTPException(status_code=400, detail="Need at least 2 entries to tamper")
+    net.ledger._entries[1].summary = "TAMPERED_BY_ATTACKER"
+    ok, detail = net.ledger.verify_integrity()
+    return {"result": {"tampered_seq": 1, "integrity_ok": ok, "detail": detail}, "state": net.snapshot()}
 
 
 @app.post("/api/agents/{agent_id}/status")

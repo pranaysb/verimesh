@@ -6,11 +6,52 @@ import time
 
 from verimesh.attacks import (
     run_attack_bad_work,
+    run_attack_cross_owner_collusion,
     run_attack_impersonation,
     run_attack_sybil_fake_reviews,
 )
+from verimesh.crypto import create_signed_envelope
 from verimesh.models import AgentStatus, Review
 from verimesh.network import build_default_network
+
+
+def test_all_three_science_topics_succeed() -> None:
+    net = build_default_network()
+    for topic in ("photosynthesis", "states_of_matter", "simple_circuits"):
+        res = net.run_collaborative_lesson_task(topic=topic)
+        assert res["ok"] is True
+        assert res["verification"]["passed"] is True
+        assert res["verification"]["quality_score"] == 1.0
+        assert len(res["lesson"]["citations"]) == 5
+        assert len(res["lesson"]["quiz"]) == 3
+
+
+def test_attack_2b_cross_owner_collusion_dampened() -> None:
+    net = build_default_network()
+    res = run_attack_cross_owner_collusion(net)
+    assert res["blocked"] is True
+    assert res["checks"]["burst_flagged_reviews"] >= 4
+    assert res["checks"]["suppression_pct"] >= 65.0
+
+
+def test_expired_clock_skew_envelope_rejected() -> None:
+    net = build_default_network()
+    atlas = net.get_agent("atlas")
+    old_env = create_signed_envelope(
+        atlas.keypair, "atlas", "RESEARCH_BRIEF", {"topic": "photosynthesis"}, timestamp=time.time() - 9999
+    )
+    ok, reason = net.verify_envelope("atlas", old_env)
+    assert ok is False
+    assert "stale_or_invalid_timestamp" in reason
+
+
+def test_verifier_independence_enforced() -> None:
+    net = build_default_network()
+    # Revoke Aegis (the only independent verifier) — network must refuse to self-verify!
+    net.set_agent_status("aegis", AgentStatus.REVOKED)
+    res = net.run_collaborative_lesson_task(topic="photosynthesis")
+    assert res["ok"] is False
+    assert res["reason"] == "no_independent_verifier_found"
 
 
 def test_three_agent_collaboration_succeeds() -> None:

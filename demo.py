@@ -10,6 +10,7 @@ import json
 
 from verimesh.attacks import (
     run_attack_bad_work,
+    run_attack_cross_owner_collusion,
     run_attack_impersonation,
     run_attack_sybil_fake_reviews,
 )
@@ -42,8 +43,13 @@ def main() -> None:
     print(f"  Author Trust:  {collab['reputation_update']['before']:.4f} -> {collab['reputation_update']['after']:.4f}")
     print(f"  Peer Review:   {collab['review_outcome']['reason']} (weight={collab['review_outcome']['weight']})")
 
-    _hr("3. THREE REQUIRED ADVERSARIAL ATTACKS")
-    for fn in (run_attack_impersonation, run_attack_sybil_fake_reviews, run_attack_bad_work):
+    _hr("3. ADVERSARIAL ATTACK SUITE (3 REQUIRED + HARD-MODE CROSS-OWNER COLLUSION)")
+    for fn in (
+        run_attack_impersonation,
+        run_attack_sybil_fake_reviews,
+        run_attack_cross_owner_collusion,
+        run_attack_bad_work,
+    ):
         res = fn(net)
         print(f"\n  [{ 'BLOCKED' if res['blocked'] else 'EXPOSED' }] {res['title']}")
         print(f"    Tried:      {res['what_attacker_tried']}")
@@ -60,7 +66,12 @@ def main() -> None:
 
     _hr("5. TAMPER-EVIDENT SHA-256 AUDIT LEDGER INTEGRITY")
     ok, msg = net.ledger.verify_integrity()
-    print(f"  Ledger check: ok={ok} ({msg})")
+    print(f"  Before tamper check: ok={ok} ({msg})")
+    original_summary = net.ledger._entries[1].summary
+    net.ledger._entries[1].summary = "TAMPERED LOG ENTRY"
+    ok_bad, msg_bad = net.ledger.verify_integrity()
+    print(f"  After simulated tamper: ok={ok_bad} ({msg_bad})")
+    net.ledger._entries[1].summary = original_summary
     print("\nAll checks complete! Launch interactive UI with:\n  python3 -m uvicorn server:app --reload --port 8080\n")
 
 

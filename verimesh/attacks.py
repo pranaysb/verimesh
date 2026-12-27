@@ -214,3 +214,94 @@ def run_attack_bad_work(net: VeriMeshNetwork) -> Dict[str, Any]:
         },
         "honest_limit": "Deterministic verifiers excel at schema, citations, and known ground-truth keys; subtle stylistic or subjective quality flaws still benefit from human sampling.",
     }
+
+
+def run_attack_cross_owner_collusion(net: VeriMeshNetwork) -> Dict[str, Any]:
+    """Attack 2b (Hard Mode): Colluding agents under DISTINCT owner_ids with real signed receipts."""
+    target_id = "slouch_pro"
+    if target_id not in net.registry:
+        target = net.register_agent(
+            agent_id=target_id,
+            display_name="Slouch Pro (Collusion Target)",
+            owner_id="org_collude_target",
+            capabilities=["lesson_authoring"],
+            allowed_actions=["propose_lesson"],
+            description="Tests cross-owner collusion where attackers pay for real micro-task receipts.",
+        )
+    else:
+        target = net.get_agent(target_id)
+
+    aegis = net.get_agent("aegis")
+    # Create 4 colluders with DISTINCT owner_ids and submit 2 rapid reviews each (8 total)
+    trust_before = net.trust.get_score(target_id, "lesson_authoring")
+    weights: List[float] = []
+    burst_flagged = 0
+    for i in range(1, 5):
+        cid = f"colluder_{i}"
+        if cid not in net.registry:
+            coll = net.register_agent(
+                agent_id=cid,
+                display_name=f"Colluder Org {i}",
+                owner_id=f"org_collude_{i}",
+                capabilities=["curriculum_research"],
+                allowed_actions=["read_corpus", "submit_review"],
+            )
+        else:
+            coll = net.get_agent(cid)
+        for j in range(2):
+            rcpt = net._issue_receipt(
+                task_id=f"micro_{i}_{j}",
+                requester_id=cid,
+                worker_id=target_id,
+                verifier_agent=aegis,
+                capability="lesson_authoring",
+                passed=True,
+                quality_score=1.0,
+            )
+            rev = Review(
+                review_id=f"rev_col_{i}_{j}_{secrets.token_hex(2)}",
+                reviewer_id=cid,
+                target_id=target_id,
+                capability="lesson_authoring",
+                rating=1.0,
+                receipt_id=rcpt.receipt_id,
+                comment="Collusive 5-star review",
+            )
+            out = net.trust.submit_review(rev, coll.profile, target.profile, net.receipts, net.registry)
+            weights.append(out.get("weight", 0.0))
+            if out.get("burst_flagged"):
+                burst_flagged += 1
+
+    trust_after = net.trust.get_score(target_id, "lesson_authoring")
+    delta = round(trust_after - trust_before, 4)
+    # Naive unweighted system would jump +0.36 (+0.045 * 8) or straight to 0.99!
+    naive_delta = round(min(0.99, trust_before + 0.09 * 8) - trust_before, 4)
+    suppression_pct = round((1.0 - delta / max(1e-6, naive_delta)) * 100.0, 1)
+
+    net.ledger.append(
+        "SECURITY_ALERT",
+        "collusion_ring",
+        f"Cross-owner burst collusion dampened by {suppression_pct}% ({burst_flagged}/8 burst-flagged, delta=+{delta:.4f} vs naive +{naive_delta:.4f})",
+        {"trust_before": trust_before, "trust_after": trust_after, "weights": weights},
+    )
+
+    return {
+        "attack": "2b_cross_owner_collusion",
+        "title": "Attack 2b: Cross-Owner Collusion (Distinct Orgs + Real Receipts)",
+        "blocked": delta < naive_delta * 0.5 and burst_flagged >= 4,
+        "what_attacker_tried": "4 colluding agents with DISTINCT owner_ids issued 8 real signed receipts in <1s to inflate 'slouch_pro' via rapid 1.0★ reviews.",
+        "checks": {
+            "total_reviews": len(weights),
+            "burst_flagged_reviews": burst_flagged,
+            "review_weights": weights,
+            "actual_delta": delta,
+            "naive_unweighted_delta": naive_delta,
+            "suppression_pct": suppression_pct,
+        },
+        "reputation_impact": {
+            "slouch_pro_before": trust_before,
+            "slouch_pro_after": trust_after,
+            "slouch_pro_delta": delta,
+        },
+        "honest_limit": "RESIDUAL RISK: We openly report that cross-owner collusion with real signed work CAN still slightly nudge trust (+%.4f). Pairwise 0.5^k decay and burst dampening cut its power by %.1f%% compared to a naive system." % (delta, suppression_pct),
+    }

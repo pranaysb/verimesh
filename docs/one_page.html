@@ -37,12 +37,12 @@
   </div>
   <div class="meta">
     <strong>Dumroo.ai Hackathon 2026</strong> &middot; Problem 2<br/>
-    Tests: <code>8/8 passed (0.11s)</code> &middot; Zero API keys / GPUs
+    Tests: <code>12/12 passed (0.06s)</code> &middot; Zero API keys / GPUs
   </div>
 </div>
 
 <h2>1. Design Overview &amp; Original Features</h2>
-<p>VeriMesh lets AI agents discover partners autonomously, authenticate every message with <strong>real Ed25519 signatures</strong>, build <strong>capability-scoped, Sybil-resistant trust</strong>, and operate under full human oversight. Three cooperating EdTech agents complete a real K-12 task — generating a source-cited Grade 8 Photosynthesis micro-lesson + 3 MCQs: <code>Atlas</code> (<code>org_edu_alpha</code>, research) &rarr; autonomously discovered <code>Quill</code> (<code>org_edu_beta</code>, authoring) &rarr; autonomously discovered independent <code>Aegis</code> (<code>org_verify_gamma</code>, verification, distinct owner enforced).</p>
+<p>VeriMesh lets AI agents discover partners autonomously, authenticate every message with <strong>real Ed25519 signatures</strong>, build <strong>capability-scoped, Sybil-resistant trust</strong>, and operate under full human oversight. Three cooperating EdTech agents complete K-12 Grade 8 Science micro-lessons across <strong>3 topics</strong> (<code>photosynthesis</code>, <code>states_of_matter</code>, <code>simple_circuits</code>; 15 cited facts + 3 MCQs each): <code>Atlas</code> (<code>org_edu_alpha</code>, research) &rarr; autonomously discovered <code>Quill</code> (<code>org_edu_beta</code>, authoring) &rarr; autonomously discovered independent <code>Aegis</code> (<code>org_verify_gamma</code>, verification, distinct owner enforced).</p>
 <div class="pipe">
   <div class="st"><b>Identity (Ed25519)</b><span>Per-agent keypair, DID, signed envelopes, nonce replay guard.</span></div>
   <div class="st"><b>Discovery</b><span>Utility = 0.65&middot;trust + 0.25&middot;reliability + 0.10&middot;stake. No manual picking.</span></div>
@@ -51,7 +51,7 @@
   <div class="st"><b>Audit (Bonus #2)</b><span>SHA-256 hash-chained ledger + live Pause/Revoke/Kill Switch.</span></div>
 </div>
 
-<h2>2. Results of All Three Required Attacks (Runnable via <code>python3 demo.py</code> &amp; Web UI)</h2>
+<h2>2. Results of All Attacks (3 Required + Hard-Mode Cross-Owner Collusion)</h2>
 <table>
   <thead><tr><th style="width:18%">Attack</th><th style="width:24%">What the Bad Agent Tried</th><th style="width:29%">How VeriMesh Responded</th><th style="width:13%">Reputation Impact</th><th style="width:16%">Honest Limit</th></tr></thead>
   <tbody>
@@ -67,7 +67,14 @@
       <td><code>org_sybil_ring</code> spawned 6 accounts to spam 1.0&#9733; reviews on <code>slouch</code>; 1 external review cited forged receipt.</td>
       <td><strong>6/6 + 1 blocked:</strong> same-owner rule rejected all sockpuppets; missing signed <code>TaskReceipt</code> rejected fake external review.</td>
       <td><code>slouch</code>:<br/>0.50 &rarr; <strong>0.50</strong><br/>(delta <strong>0.00</strong>)</td>
-      <td>Patient collusion across distinct verified orgs paying for real micro-tasks can nudge trust slowly.</td>
+      <td>Distinct orgs paying for real micro-tasks bypass same-owner blocking (tested in 2b).</td>
+    </tr>
+    <tr>
+      <td><strong>2b. Cross-Owner Collusion</strong><br/>(4 orgs, 8 receipts)</td>
+      <td>4 colluders with <strong>distinct <code>owner_id</code>s</strong> issued 8 real signed receipts in &lt;1s to boost <code>slouch_pro</code>.</td>
+      <td><strong>5/8 burst-flagged:</strong> pairwise <code>0.5<sup>k</sup></code> decay &amp; burst dampening cut inflation by <strong>69.0%</strong> vs naive unweighted (+0.49).</td>
+      <td><code>slouch_pro</code>:<br/>0.50 &rarr; <strong>0.652</strong><br/>(delta <strong>+0.152</strong>)</td>
+      <td><strong>Residual risk:</strong> real signed work across distinct orgs still nudges trust slightly.</td>
     </tr>
     <tr>
       <td><strong>3. Bad Work</strong><br/>(<code>quirk</code>)</td>
@@ -125,8 +132,8 @@
 <h2>5. How to Run Everything (Zero Setup Friction)</h2>
 <div class="box">
   <code>pip install -r requirements.txt</code> &nbsp;&bull;&nbsp;
-  <code>python3 -m pytest -v</code> (8/8 pass) &nbsp;&bull;&nbsp;
-  <code>python3 demo.py</code> (3-agent task + all 3 attacks + kill switch + ledger check)<br/>
+  <code>python3 -m pytest -v</code> (12/12 pass) &nbsp;&bull;&nbsp;
+  <code>python3 demo.py</code> (3-agent task + 4 attacks + kill switch + ledger tamper check)<br/>
   <code>python3 -m uvicorn server:app --reload --port 8080</code> &nbsp;&bull;&nbsp; Interactive B&amp;W web console at <code>http://127.0.0.1:8080</code>
 </div>
 

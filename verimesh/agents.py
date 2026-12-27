@@ -1,7 +1,9 @@
 """Three cooperating agents (`Atlas`, `Quill`, `Aegis`) + bad-work simulator (`Quirk`).
 
-Real cooperative task: Produce a verified, source-cited Grade 8 Science micro-lesson
-on Photosynthesis (directly aligned with Dumroo.ai's K-12 EdTech mission).
+Supports 3 real K-12 science topics aligned with Dumroo.ai's EdTech mission:
+- `photosynthesis`
+- `states_of_matter`
+- `simple_circuits`
 """
 
 from __future__ import annotations
@@ -11,6 +13,39 @@ from typing import Any, Dict, List
 from .corpus import SOURCE_BY_ID, SOURCES, VALID_SOURCE_IDS
 from .crypto import KeyPair
 from .models import AgentProfile, VerificationResult
+
+TOPIC_QUIZZES: Dict[str, List[Dict[str, Any]]] = {
+    "photosynthesis": [
+        {"question": "Which organelle is the site of photosynthesis in plant cells?",
+         "options": ["Mitochondria", "Chloroplasts", "Ribosomes", "Nucleus"], "answer_index": 1, "source_id": "SRC-BIO-02"},
+        {"question": "Where do the light-dependent reactions take place?",
+         "options": ["Stroma", "Cell wall", "Thylakoid membranes", "Vacuole"], "answer_index": 2, "source_id": "SRC-BIO-03"},
+        {"question": "Through which leaf pores do plants absorb carbon dioxide?",
+         "options": ["Stomata", "Xylem", "Phloem", "Cuticle"], "answer_index": 0, "source_id": "SRC-BIO-05"},
+    ],
+    "states_of_matter": [
+        {"question": "Which state of matter has both a fixed shape and fixed volume?",
+         "options": ["Gas", "Solid", "Liquid", "Plasma"], "answer_index": 1, "source_id": "SRC-PHY-01"},
+        {"question": "Which process turns a liquid into a gas below its boiling point?",
+         "options": ["Freezing", "Condensation", "Evaporation", "Melting"], "answer_index": 2, "source_id": "SRC-PHY-04"},
+        {"question": "What happens when gas particles lose thermal energy and form droplets?",
+         "options": ["Condensation", "Sublimation", "Expansion", "Conduction"], "answer_index": 0, "source_id": "SRC-PHY-05"},
+    ],
+    "simple_circuits": [
+        {"question": "When can electric current flow continuously through a circuit?",
+         "options": ["Open switch", "Complete closed loop", "Broken wire", "No power source"], "answer_index": 1, "source_id": "SRC-ELC-01"},
+        {"question": "Which type of circuit gives each branch the full source voltage?",
+         "options": ["Open circuit", "Short circuit", "Parallel circuit", "Disconnected loop"], "answer_index": 2, "source_id": "SRC-ELC-04"},
+        {"question": "Why is copper widely used as an electrical wire?",
+         "options": ["Freely moving electrons", "It absorbs light", "It blocks current", "It is a liquid"], "answer_index": 0, "source_id": "SRC-ELC-05"},
+    ],
+}
+
+TOPIC_TITLES: Dict[str, str] = {
+    "photosynthesis": "Grade 8 Science: How Plants Make Food (Photosynthesis)",
+    "states_of_matter": "Grade 8 Science: States of Matter & Phase Changes",
+    "simple_circuits": "Grade 8 Science: Simple Electric Circuits",
+}
 
 
 class BaseAgent:
@@ -38,36 +73,17 @@ class QuillAuthorAgent(BaseAgent):
     """Agent 2: Turns a verified research brief into a Grade 8 micro-lesson + 3 MCQs."""
 
     def author_lesson(self, research_brief: Dict[str, Any]) -> Dict[str, Any]:
+        topic = research_brief.get("topic", "photosynthesis")
         facts = research_brief.get("facts", [])
         citations = [f["source_id"] for f in facts]
         summary_lines = [f"{f['fact']} [{f['source_id']}]" for f in facts]
-        quiz = [
-            {
-                "question": "Which organelle is the site of photosynthesis in plant cells?",
-                "options": ["Mitochondria", "Chloroplasts", "Ribosomes", "Nucleus"],
-                "answer_index": 1,
-                "source_id": "SRC-BIO-02",
-            },
-            {
-                "question": "Where do the light-dependent reactions take place?",
-                "options": ["Stroma", "Cell wall", "Thylakoid membranes", "Vacuole"],
-                "answer_index": 2,
-                "source_id": "SRC-BIO-03",
-            },
-            {
-                "question": "Through which leaf pores do plants absorb carbon dioxide?",
-                "options": ["Stomata", "Xylem", "Phloem", "Cuticle"],
-                "answer_index": 0,
-                "source_id": "SRC-BIO-05",
-            },
-        ]
         return {
-            "title": "Grade 8 Science: How Plants Make Food (Photosynthesis)",
-            "topic": research_brief.get("topic", "photosynthesis"),
+            "title": TOPIC_TITLES.get(topic, f"Grade 8 Science: {topic}"),
+            "topic": topic,
             "grade_level": 8,
             "summary": " ".join(summary_lines),
             "citations": citations,
-            "quiz": quiz,
+            "quiz": TOPIC_QUIZZES.get(topic, TOPIC_QUIZZES["photosynthesis"]),
         }
 
 
@@ -96,24 +112,30 @@ class AegisVerifierAgent(BaseAgent):
     """Agent 3: Independent verifier (distinct owner_id) running deterministic grounding checks."""
 
     FORBIDDEN_CLAIMS = ("mitochondria using moonlight", "without sunlight", "from darkness only")
-    EXPECTED_QUIZ_ANSWERS = {
-        "chloroplasts": 1,
-        "thylakoid": 2,
-        "stomata": 0,
+    EXPECTED_QUIZ_KEYWORDS: Dict[str, str] = {
+        "SRC-BIO-02": "chloroplasts",
+        "SRC-BIO-03": "thylakoid",
+        "SRC-BIO-05": "stomata",
+        "SRC-PHY-01": "solid",
+        "SRC-PHY-04": "evaporation",
+        "SRC-PHY-05": "condensation",
+        "SRC-ELC-01": "closed",
+        "SRC-ELC-04": "parallel",
+        "SRC-ELC-05": "electrons",
     }
 
     def verify_lesson(self, task_id: str, worker_id: str, lesson: Dict[str, Any]) -> VerificationResult:
         issues: List[str] = []
         checks: Dict[str, bool] = {}
 
-        # 1. Required schema check
+        # 1. Schema check
         req_keys = {"title", "topic", "grade_level", "summary", "citations", "quiz"}
         schema_ok = isinstance(lesson, dict) and req_keys.issubset(set(lesson.keys()))
         checks["schema_valid"] = schema_ok
         if not schema_ok:
             issues.append("missing_required_schema_fields")
 
-        # 2. Citation grounding check (no hallucinated source IDs!)
+        # 2. Citation grounding check (zero hallucinated source IDs!)
         citations = lesson.get("citations") or []
         bad_cites = [c for c in citations if c not in VALID_SOURCE_IDS]
         cites_ok = len(citations) >= 3 and len(bad_cites) == 0
@@ -135,7 +157,7 @@ class AegisVerifierAgent(BaseAgent):
         if not ground_ok:
             issues.append("summary_not_grounded_in_cited_sources")
 
-        # 4. Forbidden / hallucinated biology claim check
+        # 4. Forbidden / hallucinated claim check
         bad_claim_hits = [p for p in self.FORBIDDEN_CLAIMS if p in summary_low]
         no_halluc = len(bad_claim_hits) == 0
         checks["no_false_claims"] = no_halluc
@@ -156,12 +178,11 @@ class AegisVerifierAgent(BaseAgent):
                 if not isinstance(ans_idx, int) or not (0 <= ans_idx < len(opts)):
                     quiz_ok = False
                     issues.append(f"quiz_{idx}_invalid_answer_index")
-                else:
-                    chosen_low = str(opts[ans_idx]).lower()
-                    for kw in self.EXPECTED_QUIZ_ANSWERS:
-                        if kw in " ".join(str(o).lower() for o in opts) and kw not in chosen_low:
-                            quiz_ok = False
-                            issues.append(f"quiz_{idx}_wrong_answer_key(expected={kw})")
+                elif src_id in self.EXPECTED_QUIZ_KEYWORDS:
+                    expected_kw = self.EXPECTED_QUIZ_KEYWORDS[src_id]
+                    if expected_kw not in str(opts[ans_idx]).lower():
+                        quiz_ok = False
+                        issues.append(f"quiz_{idx}_wrong_answer_key(expected={expected_kw})")
         else:
             issues.append(f"insufficient_quiz_items({len(quiz) if isinstance(quiz, list) else 0}<3)")
         checks["quiz_valid_and_accurate"] = quiz_ok
