@@ -73,6 +73,13 @@ class TrustEngine:
         verifier_trust: float = 0.8,
         now: float | None = None,
     ) -> Dict[str, float]:
+        if (
+            isinstance(quality_score, bool)
+            or not isinstance(quality_score, (int, float))
+            or not math.isfinite(float(quality_score))
+            or not (0.0 <= float(quality_score) <= 1.0)
+        ):
+            raise ValueError(f"quality_score must be a finite float in [0.0, 1.0], got {quality_score!r}")
         current = now if now is not None else time.time()
         before = self.get_score(agent.agent_id, capability, now=current)
         if passed:
@@ -108,6 +115,21 @@ class TrustEngine:
         """Apply a Sybil-resistant peer review and return exact weighting diagnostics."""
         current = now if now is not None else time.time()
         before = self.get_score(target.agent_id, review.capability, now=current)
+
+        # Reject non-finite or out-of-range ratings (prevents NaN -> 1.0 coercion exploit!)
+        if (
+            isinstance(review.rating, bool)
+            or not isinstance(review.rating, (int, float))
+            or not math.isfinite(float(review.rating))
+            or not (0.0 <= float(review.rating) <= 1.0)
+        ):
+            return {
+                "accepted": False,
+                "reason": "invalid_review_rating",
+                "before": before,
+                "after": before,
+                "weight": 0.0,
+            }
 
         # Layer 1: Block direct self-reviews
         if review.reviewer_id == review.target_id:

@@ -279,3 +279,41 @@ def test_quirk_uses_requested_topic_title() -> None:
     assert res["ok"] is True
     assert res["verification"]["passed"] is False
     assert "Simple Electric Circuits" in res["lesson"]["title"]
+
+
+def test_nan_rating_and_quality_score_rejected() -> None:
+    net = build_default_network()
+    aegis = net.get_agent("aegis")
+    rcpt = net._issue_receipt("t_nan", "atlas", "quill", aegis, "lesson_authoring", passed=True, quality_score=1.0)
+    r_nan = Review("rev_nan", "atlas", "quill", "lesson_authoring", float("nan"), receipt_id=rcpt.receipt_id)
+    out = net.trust.submit_review(r_nan, net.registry["atlas"], net.registry["quill"], net.receipts, net.registry)
+    assert out["accepted"] is False
+    assert out["reason"] == "invalid_review_rating"
+
+    try:
+        net.trust.record_task_outcome(net.registry["quill"], "lesson_authoring", True, float("nan"), 10.0)
+        assert False, "Expected ValueError on NaN quality_score"
+    except ValueError:
+        pass
+
+
+def test_duplicate_citations_and_quiz_questions_rejected() -> None:
+    net = build_default_network()
+    atlas = net.get_agent("atlas")
+    quill = net.get_agent("quill")
+    aegis = net.get_agent("aegis")
+
+    dup_cites = quill.author_lesson(atlas.run_research("photosynthesis"))
+    dup_cites["citations"] = ["SRC-BIO-01", "SRC-BIO-01", "SRC-BIO-01"]
+    assert aegis.verify_lesson("t_dc", "evil", dup_cites, expected_topic="photosynthesis").passed is False
+
+    dup_quiz = quill.author_lesson(atlas.run_research("photosynthesis"))
+    dup_quiz["quiz"] = [dup_quiz["quiz"][0], dup_quiz["quiz"][0], dup_quiz["quiz"][0]]
+    assert aegis.verify_lesson("t_dq", "evil", dup_quiz, expected_topic="photosynthesis").passed is False
+
+
+def test_register_agent_during_kill_switch_starts_paused() -> None:
+    net = build_default_network()
+    net.trigger_emergency_kill_switch(True)
+    rogue = net.register_agent("rogue_new", "Rogue", "org_x", ["lesson_authoring"], ["propose_lesson"])
+    assert rogue.profile.status == AgentStatus.PAUSED

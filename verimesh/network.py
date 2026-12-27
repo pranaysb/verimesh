@@ -48,6 +48,7 @@ class VeriMeshNetwork:
             capabilities=list(capabilities),
             allowed_actions=list(allowed_actions),
             public_key_hex=keypair.public_key_hex,
+            status=AgentStatus.PAUSED if self.emergency_stopped else AgentStatus.ACTIVE,
             stake_balance=stake_balance,
             description=description,
         )

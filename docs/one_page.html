@@ -37,7 +37,7 @@
   </div>
   <div class="meta">
     <strong>Dumroo.ai Hackathon 2026</strong> &middot; Problem 2<br/>
-    Tests: <code>21/21 passed (0.07s)</code> &middot; Zero API keys / GPUs
+    Tests: <code>24/24 passed (0.11s)</code> &middot; Zero API keys / GPUs
   </div>
 </div>
 
@@ -80,7 +80,7 @@
       <td><strong>3. Bad Work</strong><br/>(<code>quirk</code>)</td>
       <td>Submitted fabricated citation <code>SRC-FAKE-999</code>, false biology claim, and wrong MCQ answer key as &ldquo;done&rdquo;.</td>
       <td>Independent verifier <code>Aegis</code> failed 4/5 checks (<code>quality=0.2</code>), forfeited escrow, and discovery auto-rerouted next task to <code>quill</code>.</td>
-      <td><code>quirk</code>:<br/>0.48 &rarr; <strong>0.257</strong><br/>(stake 50 &rarr; 35)</td>
+      <td><code>quirk</code>:<br/>0.48 &rarr; <strong>0.265</strong><br/>(stake 50 &rarr; 35)</td>
       <td>Deterministic checks catch schema/citations/keys; <strong>keyword stuffing</strong> can still game overlap checks &mdash; needs semantic check + sampling.</td>
     </tr>
   </tbody>
@@ -91,7 +91,7 @@
   <div class="box">
     <ul>
       <li><strong>No live LLM calls or external APIs:</strong> Used a curated offline K-12 science corpus so every judge reproduces identical results in <code>&lt;1s</code> with zero API keys or external contact.</li>
-      <li><strong>In-memory state (no Postgres/Redis):</strong> Keeps the architecture ~650 lines of clean Python — easy to read, verify, and modify live during the 15-minute finalist call.</li>
+      <li><strong>In-memory state (no Postgres/Redis):</strong> Keeps the core package ~1,680 lines of clean Python &mdash; easy to read, verify, and modify live during the 15-minute finalist call.</li>
     </ul>
   </div>
   <div class="box">
@@ -119,12 +119,12 @@
     <tr>
       <td>Envelope authentication</td>
       <td>Early sketch verified Ed25519 signatures without checking nonce reuse, leaving a classic replay vulnerability.</td>
-      <td>Added <strong>canonical JSON serialization</strong>, <strong>300s clock-skew window</strong>, and <strong><code>NonceRegistry</code> replay protection</strong> — proven in Attack 1.</td>
+      <td>Added <strong>canonical JSON serialization</strong>, <strong>300s clock-skew window</strong>, and <strong>DID-scoped nonce replay protection</strong> in <code>EnvelopeVerifier</code>.</td>
     </tr>
     <tr>
-      <td>Self-audit (2 independent red-team passes)</td>
-      <td>Unverified receipt sigs; unfair <code>1.0</code>-trust collusion baseline; raw <code>innerHTML</code>; <code>register_agent()</code> overwrite; keyword-stuffing &amp; off-topic verifier gaps; no API locks.</td>
-      <td>Added <strong>Ed25519 receipt verification</strong>, <strong><code>57.9%</code> fair baseline</strong>, XSS escaping, <strong>anti-overwrite guard</strong>, <strong>topic + token-overlap checks</strong>, <code>RLock</code> thread safety &amp; duck-typed agent calls.</td>
+      <td>Self-audit (3 red-team passes)</td>
+      <td>Unverified receipt sigs; unfair <code>1.0</code>-trust baseline; XSS; overwrite bug; keyword-stuffing &amp; off-topic gaps; <code>NaN &rarr; 1.0</code> coercion; duplicate cites/MCQs; active signup under kill switch.</td>
+      <td>Added <strong>Ed25519 receipt verify</strong>, <strong><code>57.9%</code> fair baseline</strong>, XSS escaping, anti-overwrite, topic + token-overlap checks, <strong><code>math.isfinite()</code> &amp; strict JSON</strong>, unique cites/MCQs &amp; <code>RLock</code>.</td>
     </tr>
     <tr>
       <td>Web UI design</td>
@@ -137,14 +137,14 @@
 <h2>5. How to Run Everything (Zero Setup Friction)</h2>
 <div class="box">
   <code>pip install -r requirements.txt</code> &nbsp;&bull;&nbsp;
-  <code>python3 -m pytest -v</code> (21/21 pass) &nbsp;&bull;&nbsp;
+  <code>python3 -m pytest -v</code> (24/24 pass) &nbsp;&bull;&nbsp;
   <code>python3 demo.py</code> (3-agent task + 4 attacks + kill switch + ledger tamper check)<br/>
   <code>python3 -m uvicorn server:app --reload --port 8080</code> &nbsp;&bull;&nbsp; Interactive B&amp;W web console at <code>http://127.0.0.1:8080</code>
 </div>
 
 <div class="foot">
-  <span>VeriMesh &middot; Made-up test accounts &amp; offline corpus only &middot; Zero passwords or API keys</span>
-  <span>Bonus #1: Capability-Scoped Time-Decaying Trust &nbsp;&middot;&nbsp; Bonus #2: SHA-256 Hash-Chained Audit Ledger</span>
+  <span>VeriMesh &middot; Synthetic test data only &middot; Zero API keys</span>
+  <span>Bonus #1: Capability-Scoped Time-Decaying Trust &middot; Bonus #2: SHA-256 Hash-Chained Ledger</span>
 </div>
 
 </body>

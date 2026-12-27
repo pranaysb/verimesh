@@ -146,22 +146,23 @@ class AegisVerifierAgent(BaseAgent):
         if not schema_ok:
             issues.append("missing_required_schema_fields")
 
-        # 2. Topic consistency & citation grounding check (zero hallucinated or off-topic source IDs!)
+        # 2. Topic consistency & unique citation grounding check (zero hallucinated, duplicate, or off-topic source IDs!)
         citations = lesson.get("citations") or []
-        bad_cites = [c for c in citations if c not in VALID_SOURCE_IDS]
+        unique_citations = list(dict.fromkeys(citations))
+        bad_cites = [c for c in unique_citations if c not in VALID_SOURCE_IDS]
         topic_ok = True
         if expected_topic is not None:
             if str(lesson.get("topic", "")).lower() != expected_topic.lower():
                 topic_ok = False
                 issues.append(f"topic_mismatch(got={lesson.get('topic')},expected={expected_topic})")
-            off_topic = [c for c in citations if c in SOURCE_BY_ID and SOURCE_BY_ID[c]["topic"].lower() != expected_topic.lower()]
+            off_topic = [c for c in unique_citations if c in SOURCE_BY_ID and SOURCE_BY_ID[c]["topic"].lower() != expected_topic.lower()]
             if off_topic:
                 topic_ok = False
                 issues.append(f"off_topic_citations({off_topic})")
-        cites_ok = len(citations) >= 3 and len(bad_cites) == 0 and topic_ok
+        cites_ok = len(unique_citations) >= 3 and len(bad_cites) == 0 and topic_ok
         checks["citations_grounded"] = cites_ok
-        if len(citations) < 3:
-            issues.append(f"insufficient_citations({len(citations)}<3)")
+        if len(unique_citations) < 3:
+            issues.append(f"insufficient_citations({len(unique_citations)}<3)")
         if bad_cites:
             issues.append(f"fabricated_citations({bad_cites})")
 
@@ -194,14 +195,23 @@ class AegisVerifierAgent(BaseAgent):
         if bad_claim_hits:
             issues.append(f"false_scientific_claims({bad_claim_hits})")
 
-        # 5. Quiz quality & answer-key accuracy check
+        # 5. Quiz quality, uniqueness & answer-key accuracy check
         quiz = lesson.get("quiz") or []
         quiz_ok = isinstance(quiz, list) and len(quiz) >= 3
         if quiz_ok:
+            seen_questions = set()
             for idx, q in enumerate(quiz):
+                qtext = str(q.get("question") or "").strip().lower()
+                if not qtext or qtext in seen_questions:
+                    quiz_ok = False
+                    issues.append(f"quiz_{idx}_duplicate_or_empty_question")
+                seen_questions.add(qtext)
                 opts = q.get("options") or []
                 ans_idx = q.get("answer_index")
                 src_id = q.get("source_id")
+                if len(opts) < 2:
+                    quiz_ok = False
+                    issues.append(f"quiz_{idx}_insufficient_options")
                 if src_id not in VALID_SOURCE_IDS:
                     quiz_ok = False
                     issues.append(f"quiz_{idx}_bad_source({src_id})")

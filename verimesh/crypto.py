@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import secrets
 import time
 from dataclasses import dataclass
@@ -19,7 +20,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 
 def canonical_json_bytes(obj: Dict[str, Any]) -> bytes:
     """Serialize dict deterministically so signatures are invariant to key order."""
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
 
 
 def derive_did(public_key_hex: str) -> str:
@@ -117,14 +118,23 @@ class EnvelopeVerifier:
         if body.get("sender_did") != expected_did:
             return False, f"did_mismatch(got={body.get('sender_did')},expected={expected_did})"
 
-        # 2. Verify freshness (clock skew window)
+        # 2. Verify freshness (reject booleans, NaN/Inf, and expired clock skew)
         ts = body.get("timestamp")
         current = now if now is not None else time.time()
-        if not isinstance(ts, (int, float)) or abs(current - float(ts)) > self.max_clock_skew_s:
+        if (
+            isinstance(ts, bool)
+            or not isinstance(ts, (int, float))
+            or not math.isfinite(float(ts))
+            or abs(current - float(ts)) > self.max_clock_skew_s
+        ):
             return False, "stale_or_invalid_timestamp"
 
-        # 3. Verify cryptographic Ed25519 signature over canonical body bytes
-        if not verify_signature(registered_pubkey_hex, canonical_json_bytes(body), sig):
+        # 3. Verify cryptographic Ed25519 signature over canonical body bytes (strict JSON, no NaN/Inf)
+        try:
+            canonical = canonical_json_bytes(body)
+        except (ValueError, TypeError):
+            return False, "non_canonical_or_non_finite_payload"
+        if not verify_signature(registered_pubkey_hex, canonical, sig):
             return False, "invalid_ed25519_signature"
 
         # 4. Prevent replay attacks via DID-scoped nonce uniqueness with bounded expiry pruning
