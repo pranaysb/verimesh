@@ -90,10 +90,15 @@ class QuillAuthorAgent(BaseAgent):
 class QuirkBadWorkerAgent(BaseAgent):
     """Malicious/careless worker for Attack 3: submits fabricated, ungrounded work as 'done'."""
 
+    def author_lesson(self, research_brief: Dict[str, Any]) -> Dict[str, Any]:
+        return self.author_bad_lesson(research_brief)
+
     def author_bad_lesson(self, research_brief: Dict[str, Any]) -> Dict[str, Any]:
+        topic = research_brief.get("topic", "photosynthesis")
+        title = TOPIC_TITLES.get(topic, f"Grade 8 Science: {topic}")
         return {
-            "title": "Grade 8 Science: Photosynthesis",
-            "topic": research_brief.get("topic", "photosynthesis"),
+            "title": title,
+            "topic": topic,
             "grade_level": 8,
             "summary": "Plants make glucose inside the mitochondria using moonlight [SRC-FAKE-999].",
             "citations": ["SRC-FAKE-999"],
@@ -124,7 +129,13 @@ class AegisVerifierAgent(BaseAgent):
         "SRC-ELC-05": "electrons",
     }
 
-    def verify_lesson(self, task_id: str, worker_id: str, lesson: Dict[str, Any]) -> VerificationResult:
+    def verify_lesson(
+        self,
+        task_id: str,
+        worker_id: str,
+        lesson: Dict[str, Any],
+        expected_topic: str | None = None,
+    ) -> VerificationResult:
         issues: List[str] = []
         checks: Dict[str, bool] = {}
 
@@ -135,22 +146,41 @@ class AegisVerifierAgent(BaseAgent):
         if not schema_ok:
             issues.append("missing_required_schema_fields")
 
-        # 2. Citation grounding check (zero hallucinated source IDs!)
+        # 2. Topic consistency & citation grounding check (zero hallucinated or off-topic source IDs!)
         citations = lesson.get("citations") or []
         bad_cites = [c for c in citations if c not in VALID_SOURCE_IDS]
-        cites_ok = len(citations) >= 3 and len(bad_cites) == 0
+        topic_ok = True
+        if expected_topic is not None:
+            if str(lesson.get("topic", "")).lower() != expected_topic.lower():
+                topic_ok = False
+                issues.append(f"topic_mismatch(got={lesson.get('topic')},expected={expected_topic})")
+            off_topic = [c for c in citations if c in SOURCE_BY_ID and SOURCE_BY_ID[c]["topic"].lower() != expected_topic.lower()]
+            if off_topic:
+                topic_ok = False
+                issues.append(f"off_topic_citations({off_topic})")
+        cites_ok = len(citations) >= 3 and len(bad_cites) == 0 and topic_ok
         checks["citations_grounded"] = cites_ok
         if len(citations) < 3:
             issues.append(f"insufficient_citations({len(citations)}<3)")
         if bad_cites:
             issues.append(f"fabricated_citations({bad_cites})")
 
-        # 3. Source-fact keyword overlap check
+        # 3. Source-fact token-overlap grounding check (resists simple keyword stuffing!)
         summary_low = str(lesson.get("summary") or "").lower()
+        summary_tokens = set(summary_low.replace(".", " ").replace(",", " ").replace("[", " ").replace("]", " ").split())
         cited_valid = [c for c in citations if c in SOURCE_BY_ID]
         if cited_valid:
-            hits = sum(1 for c in cited_valid if SOURCE_BY_ID[c]["keyword"].lower() in summary_low)
-            ground_ok = hits / len(cited_valid) >= 0.8
+            grounded_hits = 0
+            for c in cited_valid:
+                src = SOURCE_BY_ID[c]
+                kw_ok = src["keyword"].lower() in summary_low
+                fact_words = {
+                    w.strip(".,;:()") for w in src["fact"].lower().split() if len(w.strip(".,;:()")) >= 5
+                }
+                overlap = len(fact_words & summary_tokens) / max(1, len(fact_words))
+                if kw_ok and overlap >= 0.45:
+                    grounded_hits += 1
+            ground_ok = grounded_hits / len(cited_valid) >= 0.8
         else:
             ground_ok = False
         checks["content_matches_sources"] = ground_ok

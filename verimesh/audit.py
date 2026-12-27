@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 import time
 from dataclasses import asdict, dataclass
 from typing import Any, Dict, List, Tuple
@@ -32,6 +33,7 @@ class AuditLedger:
 
     def __init__(self) -> None:
         self._entries: List[LedgerEntry] = []
+        self._lock = threading.RLock()
 
     @staticmethod
     def _compute_hash(
@@ -66,45 +68,47 @@ class AuditLedger:
         summary: str,
         details: Dict[str, Any] | None = None,
     ) -> LedgerEntry:
-        seq = len(self._entries)
-        ts = round(time.time(), 4)
-        prev_hash = self._entries[-1].entry_hash if self._entries else GENESIS_HASH
-        clean_details = details or {}
-        ehash = self._compute_hash(seq, ts, event_type, actor_id, summary, clean_details, prev_hash)
-        entry = LedgerEntry(
-            seq=seq,
-            timestamp=ts,
-            event_type=event_type,
-            actor_id=actor_id,
-            summary=summary,
-            details=clean_details,
-            prev_hash=prev_hash,
-            entry_hash=ehash,
-        )
-        self._entries.append(entry)
-        return entry
+        with self._lock:
+            seq = len(self._entries)
+            ts = round(time.time(), 4)
+            prev_hash = self._entries[-1].entry_hash if self._entries else GENESIS_HASH
+            clean_details = json.loads(json.dumps(details or {}))
+            ehash = self._compute_hash(seq, ts, event_type, actor_id, summary, clean_details, prev_hash)
+            entry = LedgerEntry(
+                seq=seq,
+                timestamp=ts,
+                event_type=event_type,
+                actor_id=actor_id,
+                summary=summary,
+                details=clean_details,
+                prev_hash=prev_hash,
+                entry_hash=ehash,
+            )
+            self._entries.append(entry)
+            return entry
 
     def verify_integrity(self) -> Tuple[bool, str]:
         """Recompute every SHA-256 link in the chain to detect any tampering."""
-        expected_prev = GENESIS_HASH
-        for idx, entry in enumerate(self._entries):
-            if entry.seq != idx:
-                return False, f"seq_mismatch_at_index_{idx}(got={entry.seq})"
-            if entry.prev_hash != expected_prev:
-                return False, f"broken_chain_at_seq_{entry.seq}"
-            recomputed = self._compute_hash(
-                entry.seq,
-                entry.timestamp,
-                entry.event_type,
-                entry.actor_id,
-                entry.summary,
-                entry.details,
-                entry.prev_hash,
-            )
-            if entry.entry_hash != recomputed:
-                return False, f"hash_mismatch_at_seq_{entry.seq}"
-            expected_prev = entry.entry_hash
-        return True, f"verified_{len(self._entries)}_entries"
+        with self._lock:
+            expected_prev = GENESIS_HASH
+            for idx, entry in enumerate(self._entries):
+                if entry.seq != idx:
+                    return False, f"seq_mismatch_at_index_{idx}(got={entry.seq})"
+                if entry.prev_hash != expected_prev:
+                    return False, f"broken_chain_at_seq_{entry.seq}"
+                recomputed = self._compute_hash(
+                    entry.seq,
+                    entry.timestamp,
+                    entry.event_type,
+                    entry.actor_id,
+                    entry.summary,
+                    entry.details,
+                    entry.prev_hash,
+                )
+                if entry.entry_hash != recomputed:
+                    return False, f"hash_mismatch_at_seq_{entry.seq}"
+                expected_prev = entry.entry_hash
+            return True, f"verified_{len(self._entries)}_entries"
 
     @property
     def entries(self) -> List[LedgerEntry]:

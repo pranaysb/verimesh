@@ -37,6 +37,8 @@ class VeriMeshNetwork:
         stake_balance: float = 100.0,
         agent_cls: type[BaseAgent] = BaseAgent,
     ) -> BaseAgent:
+        if agent_id in self.registry:
+            raise ValueError(f"agent_id '{agent_id}' is already registered (overwrite forbidden)")
         keypair = KeyPair.generate()
         profile = AgentProfile(
             agent_id=agent_id,
@@ -195,11 +197,9 @@ class VeriMeshNetwork:
             {"task_id": task_id, "candidates": author_candidates},
         )
 
-        # Step 3: Author executes task & signs delivery envelope
+        # Step 3: Author executes task & signs delivery envelope (clean duck-typed contract)
         author_inst = self._agent_instances[author_profile.agent_id]
-        if isinstance(author_inst, QuirkBadWorkerAgent):
-            lesson = author_inst.author_bad_lesson(brief)
-        elif isinstance(author_inst, QuillAuthorAgent):
+        if hasattr(author_inst, "author_lesson"):
             lesson = author_inst.author_lesson(brief)
         else:
             return {"ok": False, "reason": "unsupported_author_agent"}
@@ -223,8 +223,9 @@ class VeriMeshNetwork:
             return {"ok": False, "reason": "no_independent_verifier_found", "candidates": verifier_candidates}
 
         verifier_inst = self._agent_instances[verifier_profile.agent_id]
-        assert isinstance(verifier_inst, AegisVerifierAgent)
-        v_res = verifier_inst.verify_lesson(task_id, author_profile.agent_id, lesson)
+        if not hasattr(verifier_inst, "verify_lesson"):
+            return {"ok": False, "reason": "unsupported_verifier_agent"}
+        v_res = verifier_inst.verify_lesson(task_id, author_profile.agent_id, lesson, expected_topic=topic)
 
         # Step 5: Issue signed receipt & update reputation asymmetrically
         receipt = self._issue_receipt(
@@ -245,15 +246,21 @@ class VeriMeshNetwork:
             escrow_stake=15.0,
             verifier_trust=verifier_trust,
         )
-        # Also mildly reward the verifier for completing verification
-        self.trust.record_task_outcome(
-            verifier_profile,
-            capability="fact_verification",
-            passed=True,
-            quality_score=1.0,
-            escrow_stake=0.0,
-            verifier_trust=0.85,
+        # Verifier earns a small credit only when its check dict is complete and receipt verified
+        verifier_complete = (
+            bool(v_res.checks)
+            and all(isinstance(v, bool) for v in v_res.checks.values())
+            and (v_res.passed == all(v_res.checks.values()))
         )
+        if verifier_complete:
+            self.trust.record_task_outcome(
+                verifier_profile,
+                capability="fact_verification",
+                passed=True,
+                quality_score=0.5,  # Modest completion credit; full audit requires human spot-check
+                escrow_stake=0.0,
+                verifier_trust=0.85,
+            )
 
         # Step 6: Mutual post-task peer review backed by signed TaskReceipt (if passed)
         review_outcome = None

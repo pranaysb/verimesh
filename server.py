@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from typing import Dict
 
@@ -25,6 +26,7 @@ app = FastAPI(title="VeriMesh — Cryptographic Trust Network for AI Agents")
 app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
 
 _STATE: Dict[str, VeriMeshNetwork] = {"net": build_default_network()}
+_STATE_LOCK = threading.RLock()
 
 
 def _net() -> VeriMeshNetwork:
@@ -52,26 +54,28 @@ def get_topics():
 
 @app.get("/api/state")
 def get_state():
-    return _net().snapshot()
+    with _STATE_LOCK:
+        return _net().snapshot()
 
 
 @app.post("/api/reset")
 def reset_network():
-    _STATE["net"] = build_default_network()
-    return _net().snapshot()
+    with _STATE_LOCK:
+        _STATE["net"] = build_default_network()
+        return _net().snapshot()
 
 
 @app.post("/api/task/run")
 def run_task(body: TaskBody = TaskBody()):
     if body.topic not in TOPICS:
         raise HTTPException(status_code=400, detail=f"Unknown topic '{body.topic}'. Valid: {TOPICS}")
-    result = _net().run_collaborative_lesson_task(topic=body.topic)
-    return {"result": result, "state": _net().snapshot()}
+    with _STATE_LOCK:
+        result = _net().run_collaborative_lesson_task(topic=body.topic)
+        return {"result": result, "state": _net().snapshot()}
 
 
 @app.post("/api/attack/{attack_name}")
 def run_attack(attack_name: str):
-    net = _net()
     runners = {
         "impersonation": run_attack_impersonation,
         "sybil": run_attack_sybil_fake_reviews,
@@ -80,46 +84,53 @@ def run_attack(attack_name: str):
     }
     if attack_name not in runners:
         raise HTTPException(status_code=404, detail=f"Unknown attack '{attack_name}'")
-    result = runners[attack_name](net)
-    return {"result": result, "state": net.snapshot()}
+    with _STATE_LOCK:
+        net = _net()
+        result = runners[attack_name](net)
+        return {"result": result, "state": net.snapshot()}
 
 
 @app.post("/api/ledger/tamper")
 def tamper_ledger():
-    net = _net()
-    if len(net.ledger._entries) < 2:
-        raise HTTPException(status_code=400, detail="Need at least 2 entries to tamper")
-    net.ledger._entries[1].summary = "TAMPERED_BY_ATTACKER"
-    ok, detail = net.ledger.verify_integrity()
-    return {"result": {"tampered_seq": 1, "integrity_ok": ok, "detail": detail}, "state": net.snapshot()}
+    with _STATE_LOCK:
+        net = _net()
+        if len(net.ledger._entries) < 2:
+            raise HTTPException(status_code=400, detail="Need at least 2 entries to tamper")
+        net.ledger._entries[1].summary = "TAMPERED_BY_ATTACKER"
+        ok, detail = net.ledger.verify_integrity()
+        return {"result": {"tampered_seq": 1, "integrity_ok": ok, "detail": detail}, "state": net.snapshot()}
 
 
 @app.post("/api/agents/{agent_id}/status")
 def set_status(agent_id: str, body: StatusBody):
-    net = _net()
-    if agent_id not in net.registry:
-        raise HTTPException(status_code=404, detail="Agent not found")
-    try:
-        st = AgentStatus(body.status.upper())
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    res = net.set_agent_status(agent_id, st, reason=body.reason)
-    return {"result": res, "state": net.snapshot()}
+    with _STATE_LOCK:
+        net = _net()
+        if agent_id not in net.registry:
+            raise HTTPException(status_code=404, detail="Agent not found")
+        try:
+            st = AgentStatus(body.status.upper())
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        res = net.set_agent_status(agent_id, st, reason=body.reason)
+        return {"result": res, "state": net.snapshot()}
 
 
 @app.post("/api/kill-switch")
 def kill_switch():
-    _net().trigger_emergency_kill_switch(True)
-    return _net().snapshot()
+    with _STATE_LOCK:
+        _net().trigger_emergency_kill_switch(True)
+        return _net().snapshot()
 
 
 @app.post("/api/resume-all")
 def resume_all():
-    _net().resume_all_agents()
-    return _net().snapshot()
+    with _STATE_LOCK:
+        _net().resume_all_agents()
+        return _net().snapshot()
 
 
 @app.get("/api/ledger/verify")
 def verify_ledger():
-    ok, detail = _net().ledger.verify_integrity()
-    return {"ok": ok, "detail": detail}
+    with _STATE_LOCK:
+        ok, detail = _net().ledger.verify_integrity()
+        return {"ok": ok, "detail": detail}

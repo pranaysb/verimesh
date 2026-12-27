@@ -229,3 +229,53 @@ def test_revoked_forced_worker_cannot_run() -> None:
     res = net.run_collaborative_lesson_task(topic="photosynthesis", forced_worker_id="quirk")
     assert res["ok"] is False
     assert res["reason"] == "forced_worker_not_active(REVOKED)"
+
+
+def test_register_agent_blocks_identity_overwrite() -> None:
+    net = build_default_network()
+    try:
+        net.register_agent("atlas", "Evil Atlas", "org_evil", ["curriculum_research"], ["read_corpus"])
+        assert False, "Expected ValueError on duplicate agent_id"
+    except ValueError as exc:
+        assert "already registered" in str(exc)
+
+
+def test_keyword_stuffing_bypass_blocked() -> None:
+    net = build_default_network()
+    aegis = net.get_agent("aegis")
+    stuffed = {
+        "title": "Stuffed",
+        "topic": "photosynthesis",
+        "grade_level": 8,
+        "summary": "Water freezes into fire. glucose chloroplasts thylakoid stroma stomata.",
+        "citations": ["SRC-BIO-01", "SRC-BIO-02", "SRC-BIO-03", "SRC-BIO-04", "SRC-BIO-05"],
+        "quiz": [
+            {"question": "Q1", "options": ["Chloroplasts", "Wrong"], "answer_index": 0, "source_id": "SRC-BIO-02"},
+            {"question": "Q2", "options": ["Thylakoid", "Wrong"], "answer_index": 0, "source_id": "SRC-BIO-03"},
+            {"question": "Q3", "options": ["Stomata", "Wrong"], "answer_index": 0, "source_id": "SRC-BIO-05"},
+        ],
+    }
+    vr = aegis.verify_lesson("t_stuff", "evil", stuffed, expected_topic="photosynthesis")
+    assert vr.passed is False
+    assert "summary_not_grounded_in_cited_sources" in vr.issues
+
+
+def test_off_topic_lesson_rejected_by_verifier() -> None:
+    net = build_default_network()
+    atlas = net.get_agent("atlas")
+    quill = net.get_agent("quill")
+    aegis = net.get_agent("aegis")
+    # Build a valid photosynthesis lesson, then submit it for simple_circuits!
+    bio_lesson = quill.author_lesson(atlas.run_research("photosynthesis"))
+    vr = aegis.verify_lesson("t_offtopic", "quill", bio_lesson, expected_topic="simple_circuits")
+    assert vr.passed is False
+    assert any("topic_mismatch" in i for i in vr.issues)
+    assert any("off_topic_citations" in i for i in vr.issues)
+
+
+def test_quirk_uses_requested_topic_title() -> None:
+    net = build_default_network()
+    res = net.run_collaborative_lesson_task(topic="simple_circuits", forced_worker_id="quirk")
+    assert res["ok"] is True
+    assert res["verification"]["passed"] is False
+    assert "Simple Electric Circuits" in res["lesson"]["title"]
