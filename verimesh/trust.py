@@ -20,6 +20,7 @@ import time
 from collections import defaultdict
 from typing import Dict, List, Set, Tuple
 
+from .crypto import canonical_json_bytes, verify_signature
 from .models import AgentProfile, Review, TaskReceipt
 
 
@@ -122,7 +123,7 @@ class TrustEngine:
                 "weight": 0.0,
             }
 
-        # Layer 3: Task-receipt gating (cannot review without real signed task proof)
+        # Layer 3: Task-receipt gating (existence, cryptographic signature, parties, capability & outcome)
         if not review.receipt_id or review.receipt_id not in receipts:
             return {
                 "accepted": False,
@@ -132,10 +133,39 @@ class TrustEngine:
                 "weight": 0.0,
             }
         receipt = receipts[review.receipt_id]
+        verifier_profile = all_agents.get(receipt.verifier_id)
+        if not verifier_profile or not verify_signature(
+            verifier_profile.public_key_hex,
+            canonical_json_bytes(receipt.signing_dict()),
+            receipt.signature_hex,
+        ):
+            return {
+                "accepted": False,
+                "reason": "invalid_receipt_signature",
+                "before": before,
+                "after": before,
+                "weight": 0.0,
+            }
         if receipt.worker_id != review.target_id or receipt.requester_id != review.reviewer_id:
             return {
                 "accepted": False,
                 "reason": "receipt_parties_mismatch",
+                "before": before,
+                "after": before,
+                "weight": 0.0,
+            }
+        if receipt.capability != review.capability:
+            return {
+                "accepted": False,
+                "reason": "receipt_capability_mismatch",
+                "before": before,
+                "after": before,
+                "weight": 0.0,
+            }
+        if not receipt.passed and review.rating > 0.5:
+            return {
+                "accepted": False,
+                "reason": "cannot_praise_failed_task",
                 "before": before,
                 "after": before,
                 "weight": 0.0,
@@ -165,8 +195,11 @@ class TrustEngine:
         burst_flag = len(ts_list) >= self.BURST_THRESHOLD
         burst_penalty = 0.25 if burst_flag else 1.0
 
-        # Reviewer trust weights their opinion
-        reviewer_trust = self.get_score(reviewer.agent_id, review.capability, now=current)
+        # Weight opinion by reviewer's actual track record (max declared capability, fallback PRIOR)
+        if reviewer.capabilities:
+            reviewer_trust = max(self.get_score(reviewer.agent_id, cap, now=current) for cap in reviewer.capabilities)
+        else:
+            reviewer_trust = self.PRIOR
         effective_weight = round(cluster_weight * collusion_weight * burst_penalty * reviewer_trust, 4)
 
         rating_centered = max(0.0, min(1.0, review.rating)) - 0.5  # [-0.5, +0.5]

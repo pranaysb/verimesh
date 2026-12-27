@@ -70,7 +70,9 @@ class VeriMeshNetwork:
         profile = self.registry[claimed_sender_id]
         if profile.status != AgentStatus.ACTIVE:
             return False, f"sender_not_active({profile.status.value})"
-        ok, reason = self.verifier.verify(envelope, profile.public_key_hex, profile.did)
+        ok, reason = self.verifier.verify(
+            envelope, profile.public_key_hex, profile.did, expected_sender_id=claimed_sender_id
+        )
         if not ok:
             self.ledger.append(
                 "SECURITY_ALERT",
@@ -167,7 +169,11 @@ class VeriMeshNetwork:
 
         # Step 2: Autonomous discovery of Author (NO human choosing!)
         if forced_worker_id:
+            if forced_worker_id not in self.registry:
+                return {"ok": False, "reason": "unknown_forced_worker"}
             author_profile = self.registry[forced_worker_id]
+            if author_profile.status != AgentStatus.ACTIVE:
+                return {"ok": False, "reason": f"forced_worker_not_active({author_profile.status.value})"}
             author_candidates = [{"agent_id": forced_worker_id, "reason": "explicitly_tested"}]
         else:
             author_profile, author_candidates = discover_partner(

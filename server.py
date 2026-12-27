@@ -63,8 +63,9 @@ def reset_network():
 
 @app.post("/api/task/run")
 def run_task(body: TaskBody = TaskBody()):
-    topic = body.topic if body.topic in TOPICS else "photosynthesis"
-    result = _net().run_collaborative_lesson_task(topic=topic)
+    if body.topic not in TOPICS:
+        raise HTTPException(status_code=400, detail=f"Unknown topic '{body.topic}'. Valid: {TOPICS}")
+    result = _net().run_collaborative_lesson_task(topic=body.topic)
     return {"result": result, "state": _net().snapshot()}
 
 

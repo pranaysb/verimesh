@@ -82,17 +82,24 @@ def create_signed_envelope(
 
 
 class EnvelopeVerifier:
-    """Validates Ed25519 signatures, sender DID binding, and prevents replay attacks."""
+    """Validates Ed25519 signatures, sender ID/DID binding, freshness, and scoped replay protection."""
 
     def __init__(self, max_clock_skew_s: float = 300.0):
         self.max_clock_skew_s = max_clock_skew_s
-        self._seen_nonces: Set[str] = set()
+        # (sender_did, nonce) -> expiry_timestamp (automatically pruned to bound memory)
+        self._seen_nonces: Dict[Tuple[str, str], float] = {}
+
+    def _prune_expired(self, now: float) -> None:
+        expired = [k for k, exp in self._seen_nonces.items() if exp <= now]
+        for k in expired:
+            del self._seen_nonces[k]
 
     def verify(
         self,
         envelope: Dict[str, Any],
         registered_pubkey_hex: str,
         expected_did: str,
+        expected_sender_id: str | None = None,
         now: float | None = None,
         consume_nonce: bool = True,
     ) -> Tuple[bool, str]:
@@ -104,7 +111,9 @@ class EnvelopeVerifier:
         if not isinstance(body, dict) or not isinstance(sig, str):
             return False, "malformed_envelope_fields"
 
-        # 1. Verify DID matches registered public key binding
+        # 1. Verify sender ID & DID match registered public key binding
+        if expected_sender_id is not None and body.get("sender_id") != expected_sender_id:
+            return False, f"sender_id_mismatch(got={body.get('sender_id')},expected={expected_sender_id})"
         if body.get("sender_did") != expected_did:
             return False, f"did_mismatch(got={body.get('sender_did')},expected={expected_did})"
 
@@ -118,13 +127,15 @@ class EnvelopeVerifier:
         if not verify_signature(registered_pubkey_hex, canonical_json_bytes(body), sig):
             return False, "invalid_ed25519_signature"
 
-        # 4. Prevent replay attacks via nonce uniqueness
+        # 4. Prevent replay attacks via DID-scoped nonce uniqueness with bounded expiry pruning
+        self._prune_expired(current)
         nonce = body.get("nonce")
         if not isinstance(nonce, str) or len(nonce) < 8:
             return False, "missing_or_weak_nonce"
-        if nonce in self._seen_nonces:
+        nonce_key = (expected_did, nonce)
+        if nonce_key in self._seen_nonces:
             return False, f"replay_detected(nonce={nonce[:8]})"
         if consume_nonce:
-            self._seen_nonces.add(nonce)
+            self._seen_nonces[nonce_key] = float(ts) + self.max_clock_skew_s
 
         return True, "ok"

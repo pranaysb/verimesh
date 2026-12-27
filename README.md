@@ -8,7 +8,7 @@
 ```bash
 pip install -r requirements.txt
 
-# 1. Run full test suite (12 tests: 3 topics, 4 attacks incl. collusion, clock-skew, decay, kill switch, ledger tampering)
+# 1. Run full test suite (17 tests: 3 topics, 4 attacks, receipt crypto, replay pruning, kill switch, tampering)
 python3 -m pytest -v
 
 # 2. Run end-to-end CLI demo (3-agent task + all attacks + kill switch + ledger tamper check)

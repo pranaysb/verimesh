@@ -37,6 +37,7 @@ def run_attack_impersonation(net: VeriMeshNetwork) -> Dict[str, Any]:
         phantom = net.get_agent("phantom")
 
     trust_before = net.trust.get_score("phantom", "curriculum_research")
+    stake_before = phantom.profile.stake_balance
     atlas_before = net.trust.get_score("atlas", "curriculum_research")
 
     # 1a. Forged envelope signed by Phantom claiming to be Atlas
@@ -77,6 +78,8 @@ def run_attack_impersonation(net: VeriMeshNetwork) -> Dict[str, Any]:
             "phantom_before": trust_before,
             "phantom_after": slash["after"],
             "phantom_delta": slash["delta"],
+            "stake_before": stake_before,
+            "stake_after": phantom.profile.stake_balance,
             "atlas_unchanged": net.trust.get_score("atlas", "curriculum_research") == atlas_before,
         },
         "honest_limit": "If an attacker steals Atlas's actual private key file, Ed25519 cannot distinguish them until the human operator clicks REVOKE.",
@@ -212,7 +215,7 @@ def run_attack_bad_work(net: VeriMeshNetwork) -> Dict[str, Any]:
             "stake_before": before_stake,
             "stake_after": after_stake,
         },
-        "honest_limit": "Deterministic verifiers excel at schema, citations, and known ground-truth keys; subtle stylistic or subjective quality flaws still benefit from human sampling.",
+        "honest_limit": "Deterministic verifiers catch schema, citations, forbidden claims, and quiz keys, but keyword overlap alone can be gamed by 'keyword stuffing' with valid source IDs. Production needs semantic/LLM-as-judge checks plus human sampling.",
     }
 
 
@@ -274,8 +277,8 @@ def run_attack_cross_owner_collusion(net: VeriMeshNetwork) -> Dict[str, Any]:
 
     trust_after = net.trust.get_score(target_id, "lesson_authoring")
     delta = round(trust_after - trust_before, 4)
-    # Naive unweighted system would jump +0.36 (+0.045 * 8) or straight to 0.99!
-    naive_delta = round(min(0.99, trust_before + 0.09 * 8) - trust_before, 4)
+    # Apples-to-apples baseline: same 4 new colluders (reviewer_trust=0.50), WITHOUT 0.5^k decay or burst dampening
+    naive_delta = round(min(0.99, trust_before + (0.09 * 0.50) * 8) - trust_before, 4)
     suppression_pct = round((1.0 - delta / max(1e-6, naive_delta)) * 100.0, 1)
 
     net.ledger.append(

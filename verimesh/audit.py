@@ -87,7 +87,9 @@ class AuditLedger:
     def verify_integrity(self) -> Tuple[bool, str]:
         """Recompute every SHA-256 link in the chain to detect any tampering."""
         expected_prev = GENESIS_HASH
-        for entry in self._entries:
+        for idx, entry in enumerate(self._entries):
+            if entry.seq != idx:
+                return False, f"seq_mismatch_at_index_{idx}(got={entry.seq})"
             if entry.prev_hash != expected_prev:
                 return False, f"broken_chain_at_seq_{entry.seq}"
             recomputed = self._compute_hash(

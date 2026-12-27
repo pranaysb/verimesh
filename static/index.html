@@ -158,11 +158,15 @@
 </main>
 
 <script>
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
 function showOutput(title, badge, summary, kvs, rawObj) {
   document.getElementById('outTitle').textContent = title;
   document.getElementById('outBadge').textContent = badge;
   document.getElementById('outSummary').textContent = summary;
-  document.getElementById('outKv').innerHTML = kvs.map(([k, v]) => `<div class="kv"><b>${k}:</b> ${v}</div>`).join('');
+  document.getElementById('outKv').innerHTML = kvs.map(([k, v]) => `<div class="kv"><b>${esc(k)}:</b> ${esc(v)}</div>`).join('');
   document.getElementById('outBody').textContent = JSON.stringify(rawObj, null, 2);
   document.getElementById('outBox').classList.add('show');
 }
@@ -178,27 +182,28 @@ function renderState(s) {
   document.getElementById('receiptCount').textContent = s.receipt_count + ' signed task receipts';
 
   document.getElementById('agentRows').innerHTML = s.agents.map(a => {
-    const scores = Object.entries(a.trust_scores).map(([k, v]) => `${k}: ${Number(v).toFixed(3)}`).join('<br/>');
+    const scores = Object.entries(a.trust_scores).map(([k, v]) => `${esc(k)}: ${Number(v).toFixed(3)}`).join('<br/>');
+    const safeId = esc(a.agent_id);
     const btns = a.status === 'ACTIVE'
-      ? `<button class="sm" onclick="setStatus('${a.agent_id}','PAUSED')">Pause</button> <button class="sm muted" onclick="setStatus('${a.agent_id}','REVOKED')">Revoke</button>`
-      : `<button class="sm" onclick="setStatus('${a.agent_id}','ACTIVE')">Restore</button>`;
+      ? `<button class="sm" onclick="setStatus('${safeId}','PAUSED')">Pause</button> <button class="sm muted" onclick="setStatus('${safeId}','REVOKED')">Revoke</button>`
+      : `<button class="sm" onclick="setStatus('${safeId}','ACTIVE')">Restore</button>`;
     return `
       <tr>
-        <td><strong>${a.display_name}</strong><br/><code>${a.agent_id}</code></td>
-        <td><code>${a.did}</code><br/><span class="note">${a.owner_id}</span></td>
-        <td>${a.capabilities.join(', ')}<br/><span class="note">${a.allowed_actions.join(', ')}</span></td>
-        <td>${scores}<br/><span class="note">stake: ${a.stake_balance}</span></td>
-        <td><span class="tag ${a.status}">${a.status}</span></td>
+        <td><strong>${esc(a.display_name)}</strong><br/><code>${safeId}</code></td>
+        <td><code>${esc(a.did)}</code><br/><span class="note">${esc(a.owner_id)}</span></td>
+        <td>${esc(a.capabilities.join(', '))}<br/><span class="note">${esc(a.allowed_actions.join(', '))}</span></td>
+        <td>${scores}<br/><span class="note">stake: ${esc(a.stake_balance)}</span></td>
+        <td><span class="tag ${esc(a.status)}">${esc(a.status)}</span></td>
         <td style="white-space:nowrap;">${btns}</td>
       </tr>`;
   }).join('');
 
   document.getElementById('ledgerRows').innerHTML = [...s.ledger].reverse().map(e => `
     <div class="entry">
-      <div class="seq">#${e.seq}</div>
-      <div class="etype">${e.event_type}</div>
-      <div class="actor">${e.actor_id}</div>
-      <div>${e.summary} <span class="note">(${e.entry_hash.slice(0, 10)}...)</span></div>
+      <div class="seq">#${esc(e.seq)}</div>
+      <div class="etype">${esc(e.event_type)}</div>
+      <div class="actor">${esc(e.actor_id)}</div>
+      <div>${esc(e.summary)} <span class="note">(${esc(String(e.entry_hash).slice(0, 10))}...)</span></div>
     </div>
   `).join('');
 }
@@ -256,8 +261,16 @@ async function setStatus(id, status) {
   showOutput(`Human Control: ${id}`, status, `Updated agent status from ${data.result.from} to ${data.result.to}.`, [['Agent', id], ['New Status', status]], data.result);
 }
 
-async function killSwitch() { renderState(await (await fetch('/api/kill-switch', { method: 'POST' })).json()); }
-async function resumeAll() { renderState(await (await fetch('/api/resume-all', { method: 'POST' })).json()); }
+async function killSwitch() {
+  const s = await (await fetch('/api/kill-switch', { method: 'POST' })).json();
+  renderState(s);
+  showOutput('Emergency Kill Switch Activated', 'STOPPED', 'All active agents have been paused immediately. No new tasks can dispatch.', [['Emergency Stopped', s.emergency_stopped]], s.ledger_integrity);
+}
+async function resumeAll() {
+  const s = await (await fetch('/api/resume-all', { method: 'POST' })).json();
+  renderState(s);
+  showOutput('Agents Resumed', 'ACTIVE', 'Emergency stop cleared. Previously paused agents are active again (revoked agents remain revoked).', [['Emergency Stopped', s.emergency_stopped]], s.ledger_integrity);
+}
 async function resetNet() {
   renderState(await (await fetch('/api/reset', { method: 'POST' })).json());
   document.getElementById('outBox').classList.remove('show');
