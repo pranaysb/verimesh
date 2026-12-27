@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>VeriMesh — One-Page Design, Attack Report &amp; AI Log</title>
+<style>
+  @page { size: A4; margin: 9mm 11mm 9mm 11mm; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; color: #111; font-size: 7.5pt; line-height: 1.36; background: #fff; }
+  .head { display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: 6px; border-bottom: 1.8px solid #000; margin-bottom: 9px; }
+  h1 { font-size: 16pt; font-weight: 700; letter-spacing: -0.025em; }
+  .sub { font-size: 7.6pt; color: #555; margin-top: 2px; }
+  .meta { text-align: right; font-size: 6.9pt; color: #444; line-height: 1.45; }
+  h2 { font-size: 8.6pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #d4d4d4; padding-bottom: 2px; margin: 8px 0 4px; color: #000; }
+  p { color: #222; margin-bottom: 4px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 6.8pt; background: #f3f3f3; padding: 0.5px 3px; border-radius: 2px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+  .pipe { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin: 4px 0 7px; }
+  .st { border: 1px solid #d4d4d4; padding: 5px 6px; background: #fafafa; }
+  .st b { display: block; font-size: 6.9pt; margin-bottom: 1px; }
+  .st span { font-size: 6.3pt; color: #444; line-height: 1.28; display: block; }
+  table { width: 100%; border-collapse: collapse; margin: 3px 0 6px; font-size: 6.9pt; }
+  th { text-align: left; font-size: 6.3pt; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1.2px solid #000; padding: 3.5px 5px; background: #f7f7f7; }
+  td { padding: 4px 5px; border-bottom: 1px solid #e5e5e5; vertical-align: top; color: #222; }
+  .box { border: 1px solid #d4d4d4; background: #fafafa; padding: 6px 8px; margin-top: 3px; font-size: 6.95pt; line-height: 1.38; }
+  ul { margin: 2px 0 0 12px; }
+  li { margin-bottom: 2px; }
+  .foot { margin-top: 7px; padding-top: 4px; border-top: 1px solid #e0e0e0; font-size: 6.5pt; color: #666; display: flex; justify-content: space-between; }
+</style>
+</head>
+<body>
+
+<div class="head">
+  <div>
+    <h1>VeriMesh</h1>
+    <div class="sub">Cryptographic Trust &amp; Discovery Network for Autonomous AI Agents</div>
+  </div>
+  <div class="meta">
+    <strong>Dumroo.ai Hackathon 2026</strong> &middot; Problem 2<br/>
+    Tests: <code>8/8 passed (0.11s)</code> &middot; Zero API keys / GPUs
+  </div>
+</div>
+
+<h2>1. Design Overview &amp; Original Features</h2>
+<p>VeriMesh lets AI agents discover partners autonomously, authenticate every message with <strong>real Ed25519 signatures</strong>, build <strong>capability-scoped, Sybil-resistant trust</strong>, and operate under full human oversight. Three cooperating EdTech agents complete a real K-12 task — generating a source-cited Grade 8 Photosynthesis micro-lesson + 3 MCQs: <code>Atlas</code> (<code>org_edu_alpha</code>, research) &rarr; autonomously discovered <code>Quill</code> (<code>org_edu_beta</code>, authoring) &rarr; autonomously discovered independent <code>Aegis</code> (<code>org_verify_gamma</code>, verification, distinct owner enforced).</p>
+<div class="pipe">
+  <div class="st"><b>Identity (Ed25519)</b><span>Per-agent keypair, DID, signed envelopes, nonce replay guard.</span></div>
+  <div class="st"><b>Discovery</b><span>Utility = 0.65&middot;trust + 0.25&middot;reliability + 0.10&middot;stake. No manual picking.</span></div>
+  <div class="st"><b>Trust (Bonus #1)</b><span>Capability-scoped scores + 30-day decay toward 0.50 prior.</span></div>
+  <div class="st"><b>Verification</b><span>Independent owner runs schema, citation &amp; MCQ key checks.</span></div>
+  <div class="st"><b>Audit (Bonus #2)</b><span>SHA-256 hash-chained ledger + live Pause/Revoke/Kill Switch.</span></div>
+</div>
+
+<h2>2. Results of All Three Required Attacks (Runnable via <code>python3 demo.py</code> &amp; Web UI)</h2>
+<table>
+  <thead><tr><th style="width:18%">Attack</th><th style="width:24%">What the Bad Agent Tried</th><th style="width:29%">How VeriMesh Responded</th><th style="width:13%">Reputation Impact</th><th style="width:16%">Honest Limit</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>1. Impersonation</strong><br/>(<code>phantom</code>)</td>
+      <td>Forged Atlas&rsquo;s ID with own key; mutated payload in transit; replayed a valid captured envelope.</td>
+      <td><strong>All 3 blocked:</strong> DID mismatch, invalid Ed25519 signature, and nonce replay detection. Logged <code>SECURITY_ALERT</code>.</td>
+      <td><code>phantom</code>:<br/>0.50 &rarr; <strong>0.26</strong><br/>(<code>atlas</code> unchanged)</td>
+      <td>If a private key file is stolen, Ed25519 trusts it until human clicks <code>REVOKE</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>2. Fake Reviews</strong><br/>(6 sockpuppets + fake receipt)</td>
+      <td><code>org_sybil_ring</code> spawned 6 accounts to spam 1.0&#9733; reviews on <code>slouch</code>; 1 external review cited forged receipt.</td>
+      <td><strong>6/6 + 1 blocked:</strong> same-owner rule rejected all sockpuppets; missing signed <code>TaskReceipt</code> rejected fake external review.</td>
+      <td><code>slouch</code>:<br/>0.50 &rarr; <strong>0.50</strong><br/>(delta <strong>0.00</strong>)</td>
+      <td>Patient collusion across distinct verified orgs paying for real micro-tasks can nudge trust slowly.</td>
+    </tr>
+    <tr>
+      <td><strong>3. Bad Work</strong><br/>(<code>quirk</code>)</td>
+      <td>Submitted fabricated citation <code>SRC-FAKE-999</code>, false biology claim, and wrong MCQ answer key as &ldquo;done&rdquo;.</td>
+      <td>Independent verifier <code>Aegis</code> failed 4/5 checks (<code>quality=0.2</code>), forfeited escrow, and discovery auto-rerouted next task to <code>quill</code>.</td>
+      <td><code>quirk</code>:<br/>0.48 &rarr; <strong>0.257</strong><br/>(stake 50 &rarr; 35)</td>
+      <td>Deterministic checks catch schema/citations/keys; subtle style flaws need human sampling.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>3. What We Left Out (and Why)</h2>
+<div class="cols">
+  <div class="box">
+    <ul>
+      <li><strong>No live LLM calls or external APIs:</strong> Used a curated offline K-12 science corpus so every judge reproduces identical results in <code>&lt;1s</code> with zero API keys or external contact.</li>
+      <li><strong>In-memory state (no Postgres/Redis):</strong> Keeps the architecture ~650 lines of clean Python — easy to read, verify, and modify live during the 15-minute finalist call.</li>
+    </ul>
+  </div>
+  <div class="box">
+    <ul>
+      <li><strong>Real-world KYC / org verification:</strong> Modeled via <code>owner_id</code> strings; production needs verified org certs (e.g., mTLS/domain verification) to prevent fake multi-org identities.</li>
+      <li><strong>Human Control proof:</strong> Tested revoking <code>quill</code> (discovery skips it immediately) and <strong>Emergency Kill Switch</strong> (halts all dispatch instantly).</li>
+    </ul>
+  </div>
+</div>
+
+<h2>4. AI Log (What We Used AI For, What It Got Wrong, What We Changed)</h2>
+<table>
+  <thead><tr><th style="width:24%">Task Where AI Assisted</th><th style="width:36%">What AI Got Wrong / Weak Initial Draft</th><th style="width:40%">What We Changed, Fixed, or Rejected</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Problem selection &amp; initial architecture</td>
+      <td>First leaned toward Problem 3 solely for deterministic scoring; underestimated how tightly identical datasets compress finalist differentiation.</td>
+      <td>Re-evaluated neutrally against Dumroo.ai&rsquo;s Agentic AI focus; chose Problem 2 with real cryptography and deterministic verification.</td>
+    </tr>
+    <tr>
+      <td>Trust &amp; Sybil-defense design</td>
+      <td>Naive draft allowed reviews using only <code>reviewer_id != target_id</code>, which any single owner can bypass with 6 sockpuppets.</td>
+      <td>Added <strong>same-owner blocking</strong>, <strong>signed <code>TaskReceipt</code> gating</strong>, <code>1/&radic;n</code> cluster weighting, <code>0.5<sup>k</sup></code> collusion decay &amp; burst flags.</td>
+    </tr>
+    <tr>
+      <td>Envelope authentication</td>
+      <td>Early sketch verified Ed25519 signatures without checking nonce reuse, leaving a classic replay vulnerability.</td>
+      <td>Added <strong>canonical JSON serialization</strong>, <strong>300s clock-skew window</strong>, and <strong><code>NonceRegistry</code> replay protection</strong> — proven in Attack 1.</td>
+    </tr>
+    <tr>
+      <td>Web UI design</td>
+      <td>Initial instinct was a heavy multi-color dashboard with extra visual clutter.</td>
+      <td>Rejected clutter and shipped a minimal, calm black-and-white FastAPI console highlighting agents, attacks, kill switch &amp; hash-chain ledger.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>5. How to Run Everything (Zero Setup Friction)</h2>
+<div class="box">
+  <code>pip install -r requirements.txt</code> &nbsp;&bull;&nbsp;
+  <code>python3 -m pytest -v</code> (8/8 pass) &nbsp;&bull;&nbsp;
+  <code>python3 demo.py</code> (3-agent task + all 3 attacks + kill switch + ledger check)<br/>
+  <code>python3 -m uvicorn server:app --reload --port 8080</code> &nbsp;&bull;&nbsp; Interactive B&amp;W web console at <code>http://127.0.0.1:8080</code>
+</div>
+
+<div class="foot">
+  <span>VeriMesh &middot; Made-up test accounts &amp; offline corpus only &middot; Zero passwords or API keys</span>
+  <span>Bonus #1: Capability-Scoped Time-Decaying Trust &nbsp;&middot;&nbsp; Bonus #2: SHA-256 Hash-Chained Audit Ledger</span>
+</div>
+
+</body>
+</html>

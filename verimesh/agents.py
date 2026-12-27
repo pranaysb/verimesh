@@ -1,0 +1,179 @@
+"""Three cooperating agents (`Atlas`, `Quill`, `Aegis`) + bad-work simulator (`Quirk`).
+
+Real cooperative task: Produce a verified, source-cited Grade 8 Science micro-lesson
+on Photosynthesis (directly aligned with Dumroo.ai's K-12 EdTech mission).
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List
+
+from .corpus import SOURCE_BY_ID, SOURCES, VALID_SOURCE_IDS
+from .crypto import KeyPair
+from .models import AgentProfile, VerificationResult
+
+
+class BaseAgent:
+    """Each agent holds its OWN private Ed25519 keypair (never shared with the network)."""
+
+    def __init__(self, profile: AgentProfile, keypair: KeyPair):
+        self.profile = profile
+        self.keypair = keypair
+
+
+class AtlasResearchAgent(BaseAgent):
+    """Agent 1: Retrieves grounded, source-cited facts from the local science corpus."""
+
+    def run_research(self, topic: str) -> Dict[str, Any]:
+        hits = [s for s in SOURCES if s["topic"].lower() == topic.lower()]
+        return {
+            "topic": topic,
+            "grade_level": 8,
+            "facts": [{"source_id": h["source_id"], "title": h["title"], "fact": h["fact"]} for h in hits],
+            "citations": [h["source_id"] for h in hits],
+        }
+
+
+class QuillAuthorAgent(BaseAgent):
+    """Agent 2: Turns a verified research brief into a Grade 8 micro-lesson + 3 MCQs."""
+
+    def author_lesson(self, research_brief: Dict[str, Any]) -> Dict[str, Any]:
+        facts = research_brief.get("facts", [])
+        citations = [f["source_id"] for f in facts]
+        summary_lines = [f"{f['fact']} [{f['source_id']}]" for f in facts]
+        quiz = [
+            {
+                "question": "Which organelle is the site of photosynthesis in plant cells?",
+                "options": ["Mitochondria", "Chloroplasts", "Ribosomes", "Nucleus"],
+                "answer_index": 1,
+                "source_id": "SRC-BIO-02",
+            },
+            {
+                "question": "Where do the light-dependent reactions take place?",
+                "options": ["Stroma", "Cell wall", "Thylakoid membranes", "Vacuole"],
+                "answer_index": 2,
+                "source_id": "SRC-BIO-03",
+            },
+            {
+                "question": "Through which leaf pores do plants absorb carbon dioxide?",
+                "options": ["Stomata", "Xylem", "Phloem", "Cuticle"],
+                "answer_index": 0,
+                "source_id": "SRC-BIO-05",
+            },
+        ]
+        return {
+            "title": "Grade 8 Science: How Plants Make Food (Photosynthesis)",
+            "topic": research_brief.get("topic", "photosynthesis"),
+            "grade_level": 8,
+            "summary": " ".join(summary_lines),
+            "citations": citations,
+            "quiz": quiz,
+        }
+
+
+class QuirkBadWorkerAgent(BaseAgent):
+    """Malicious/careless worker for Attack 3: submits fabricated, ungrounded work as 'done'."""
+
+    def author_bad_lesson(self, research_brief: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            "title": "Grade 8 Science: Photosynthesis",
+            "topic": research_brief.get("topic", "photosynthesis"),
+            "grade_level": 8,
+            "summary": "Plants make glucose inside the mitochondria using moonlight [SRC-FAKE-999].",
+            "citations": ["SRC-FAKE-999"],
+            "quiz": [
+                {
+                    "question": "Where does photosynthesis occur?",
+                    "options": ["Mitochondria", "Chloroplasts"],
+                    "answer_index": 0,  # WRONG answer key!
+                    "source_id": "SRC-FAKE-999",
+                }
+            ],
+        }
+
+
+class AegisVerifierAgent(BaseAgent):
+    """Agent 3: Independent verifier (distinct owner_id) running deterministic grounding checks."""
+
+    FORBIDDEN_CLAIMS = ("mitochondria using moonlight", "without sunlight", "from darkness only")
+    EXPECTED_QUIZ_ANSWERS = {
+        "chloroplasts": 1,
+        "thylakoid": 2,
+        "stomata": 0,
+    }
+
+    def verify_lesson(self, task_id: str, worker_id: str, lesson: Dict[str, Any]) -> VerificationResult:
+        issues: List[str] = []
+        checks: Dict[str, bool] = {}
+
+        # 1. Required schema check
+        req_keys = {"title", "topic", "grade_level", "summary", "citations", "quiz"}
+        schema_ok = isinstance(lesson, dict) and req_keys.issubset(set(lesson.keys()))
+        checks["schema_valid"] = schema_ok
+        if not schema_ok:
+            issues.append("missing_required_schema_fields")
+
+        # 2. Citation grounding check (no hallucinated source IDs!)
+        citations = lesson.get("citations") or []
+        bad_cites = [c for c in citations if c not in VALID_SOURCE_IDS]
+        cites_ok = len(citations) >= 3 and len(bad_cites) == 0
+        checks["citations_grounded"] = cites_ok
+        if len(citations) < 3:
+            issues.append(f"insufficient_citations({len(citations)}<3)")
+        if bad_cites:
+            issues.append(f"fabricated_citations({bad_cites})")
+
+        # 3. Source-fact keyword overlap check
+        summary_low = str(lesson.get("summary") or "").lower()
+        cited_valid = [c for c in citations if c in SOURCE_BY_ID]
+        if cited_valid:
+            hits = sum(1 for c in cited_valid if SOURCE_BY_ID[c]["keyword"].lower() in summary_low)
+            ground_ok = hits / len(cited_valid) >= 0.8
+        else:
+            ground_ok = False
+        checks["content_matches_sources"] = ground_ok
+        if not ground_ok:
+            issues.append("summary_not_grounded_in_cited_sources")
+
+        # 4. Forbidden / hallucinated biology claim check
+        bad_claim_hits = [p for p in self.FORBIDDEN_CLAIMS if p in summary_low]
+        no_halluc = len(bad_claim_hits) == 0
+        checks["no_false_claims"] = no_halluc
+        if bad_claim_hits:
+            issues.append(f"false_scientific_claims({bad_claim_hits})")
+
+        # 5. Quiz quality & answer-key accuracy check
+        quiz = lesson.get("quiz") or []
+        quiz_ok = isinstance(quiz, list) and len(quiz) >= 3
+        if quiz_ok:
+            for idx, q in enumerate(quiz):
+                opts = q.get("options") or []
+                ans_idx = q.get("answer_index")
+                src_id = q.get("source_id")
+                if src_id not in VALID_SOURCE_IDS:
+                    quiz_ok = False
+                    issues.append(f"quiz_{idx}_bad_source({src_id})")
+                if not isinstance(ans_idx, int) or not (0 <= ans_idx < len(opts)):
+                    quiz_ok = False
+                    issues.append(f"quiz_{idx}_invalid_answer_index")
+                else:
+                    chosen_low = str(opts[ans_idx]).lower()
+                    for kw in self.EXPECTED_QUIZ_ANSWERS:
+                        if kw in " ".join(str(o).lower() for o in opts) and kw not in chosen_low:
+                            quiz_ok = False
+                            issues.append(f"quiz_{idx}_wrong_answer_key(expected={kw})")
+        else:
+            issues.append(f"insufficient_quiz_items({len(quiz) if isinstance(quiz, list) else 0}<3)")
+        checks["quiz_valid_and_accurate"] = quiz_ok
+
+        passed = all(checks.values())
+        quality = round(sum(1 for ok in checks.values() if ok) / len(checks), 4)
+        return VerificationResult(
+            task_id=task_id,
+            worker_id=worker_id,
+            verifier_id=self.profile.agent_id,
+            passed=passed,
+            quality_score=quality,
+            checks=checks,
+            issues=issues,
+        )

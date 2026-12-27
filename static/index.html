@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>VeriMesh — Agent Trust Network</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    background: #ffffff;
+    color: #111111;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 1060px; margin: 0 auto; padding: 48px 28px 80px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px; padding-bottom: 24px; border-bottom: 1.5px solid #000000; margin-bottom: 32px; }
+  .eyebrow { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: #666666; margin-bottom: 6px; }
+  h1 { font-size: 32px; font-weight: 600; letter-spacing: -0.03em; color: #000000; }
+  .sub { font-size: 14px; color: #555555; margin-top: 4px; }
+  .status-pill { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 11px; border: 1px solid #000000; }
+  .status-pill.solid { background: #000000; color: #ffffff; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 32px; }
+  button {
+    font-family: inherit; font-size: 12.5px; font-weight: 500; padding: 9px 14px;
+    background: #ffffff; color: #111111; border: 1px solid #111111; cursor: pointer;
+  }
+  button:hover { background: #f2f2f2; }
+  button.primary { background: #000000; color: #ffffff; }
+  button.primary:hover { background: #222222; }
+  button.muted { border-color: #cccccc; color: #444444; }
+  button.sm { padding: 4px 9px; font-size: 11px; }
+
+  section { margin-bottom: 44px; }
+  .sec-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
+  h2 { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; color: #000000; }
+  .note { font-size: 12px; color: #666666; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: #666666; padding: 0 8px 10px 0; border-bottom: 1px solid #000000; }
+  td { padding: 11px 8px 11px 0; border-bottom: 1px solid #efefef; vertical-align: top; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: #333333; background: #f4f4f4; padding: 1px 4px; }
+  .tag { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 7px; display: inline-block; border: 1px solid #000000; }
+  .tag.ACTIVE { background: #000000; color: #ffffff; }
+  .tag.PAUSED { background: #ffffff; color: #000000; }
+  .tag.REVOKED { background: #f2f2f2; color: #555555; border-style: dashed; border-color: #666666; }
+
+  .output { border: 1px solid #e0e0e0; background: #fafafa; padding: 18px 20px; font-size: 13px; margin-bottom: 36px; display: none; }
+  .output.show { display: block; }
+  .output pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; white-space: pre-wrap; margin-top: 10px; color: #222222; }
+
+  .ledger { border-top: 1px solid #e0e0e0; }
+  .entry { display: grid; grid-template-columns: 46px 145px 110px 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px solid #f0f0f0; font-size: 12px; }
+  .entry .seq { color: #888888; font-family: ui-monospace, monospace; }
+  .entry .etype { font-weight: 600; font-size: 10.5px; letter-spacing: 0.04em; }
+  .entry .actor { color: #555555; font-family: ui-monospace, monospace; font-size: 11px; }
+
+  @media (max-width: 760px) { .entry { grid-template-columns: 1fr; gap: 2px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <div class="eyebrow">Dumroo.ai Hackathon &middot; Problem 2</div>
+      <h1>VeriMesh</h1>
+      <div class="sub">Ed25519 identity, autonomous discovery, Sybil-resistant trust, and tamper-evident audit for AI agents.</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <span class="status-pill" id="ledgerPill">Ledger: checking</span>
+      <span class="status-pill solid" id="sysPill">Active</span>
+    </div>
+  </header>
+
+  <div class="controls">
+    <button class="primary" onclick="callApi('/api/task/run', '3-Agent Collaborative Task')">Run 3-Agent Task</button>
+    <button onclick="callApi('/api/attack/impersonation', 'Attack 1: Impersonation')">Attack 1: Impersonation</button>
+    <button onclick="callApi('/api/attack/sybil', 'Attack 2: Fake Reviews (Sybil)')">Attack 2: Fake Reviews</button>
+    <button onclick="callApi('/api/attack/bad_work', 'Attack 3: Bad Work')">Attack 3: Bad Work</button>
+    <button class="muted" onclick="verifyLedger()">Verify Ledger</button>
+    <button class="muted" onclick="killSwitch()">Emergency Stop</button>
+    <button class="muted" onclick="resumeAll()">Resume All</button>
+    <button class="muted" onclick="resetNet()">Reset</button>
+  </div>
+
+  <div class="output" id="outBox">
+    <strong id="outTitle"></strong>
+    <pre id="outBody"></pre>
+  </div>
+
+  <section>
+    <div class="sec-head">
+      <h2>Registered Agents</h2>
+      <span class="note" id="agentCount"></span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Agent</th>
+          <th>DID &amp; Owner</th>
+          <th>Capabilities &amp; Permissions</th>
+          <th>Trust &amp; Stake</th>
+          <th>Status</th>
+          <th>Control</th>
+        </tr>
+      </thead>
+      <tbody id="agentRows"></tbody>
+    </table>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <h2>SHA-256 Hash-Chained Audit Ledger</h2>
+      <span class="note" id="receiptCount"></span>
+    </div>
+    <div class="ledger" id="ledgerRows"></div>
+  </section>
+</main>
+
+<script>
+function showOutput(title, obj) {
+  document.getElementById('outTitle').textContent = title;
+  document.getElementById('outBody').textContent = JSON.stringify(obj, null, 2);
+  document.getElementById('outBox').classList.add('show');
+}
+
+function renderState(s) {
+  document.getElementById('ledgerPill').textContent = s.ledger_integrity.ok ? 'Ledger: verified' : 'Ledger: tampered';
+  const sys = document.getElementById('sysPill');
+  sys.textContent = s.emergency_stopped ? 'Stopped' : 'Active';
+  sys.className = s.emergency_stopped ? 'status-pill' : 'status-pill solid';
+  document.getElementById('agentCount').textContent = s.agents.length + ' agents';
+  document.getElementById('receiptCount').textContent = s.receipt_count + ' signed task receipts';
+
+  document.getElementById('agentRows').innerHTML = s.agents.map(a => {
+    const scores = Object.entries(a.trust_scores).map(([k, v]) => `${k}: ${Number(v).toFixed(3)}`).join('<br/>');
+    const toggleBtn = a.status === 'ACTIVE'
+      ? `<button class="sm" onclick="setStatus('${a.agent_id}','PAUSED')">Pause</button> <button class="sm muted" onclick="setStatus('${a.agent_id}','REVOKED')">Revoke</button>`
+      : `<button class="sm" onclick="setStatus('${a.agent_id}','ACTIVE')">Restore</button>`;
+    return `
+      <tr>
+        <td><strong>${a.display_name}</strong><br/><code>${a.agent_id}</code></td>
+        <td><code>${a.did}</code><br/><span class="note">${a.owner_id}</span></td>
+        <td>${a.capabilities.join(', ')}<br/><span class="note">${a.allowed_actions.join(', ')}</span></td>
+        <td>${scores}<br/><span class="note">stake: ${a.stake_balance}</span></td>
+        <td><span class="tag ${a.status}">${a.status}</span></td>
+        <td style="white-space:nowrap;">${toggleBtn}</td>
+      </tr>`;
+  }).join('');
+
+  const entries = [...s.ledger].reverse();
+  document.getElementById('ledgerRows').innerHTML = entries.map(e => `
+    <div class="entry">
+      <div class="seq">#${e.seq}</div>
+      <div class="etype">${e.event_type}</div>
+      <div class="actor">${e.actor_id}</div>
+      <div>${e.summary} <span class="note">(${e.entry_hash.slice(0, 10)}...)</span></div>
+    </div>
+  `).join('');
+}
+
+async function load() {
+  const s = await (await fetch('/api/state')).json();
+  renderState(s);
+}
+async function callApi(url, title) {
+  const data = await (await fetch(url, { method: 'POST' })).json();
+  renderState(data.state);
+  showOutput(title, data.result);
+}
+async function setStatus(id, status) {
+  const data = await (await fetch(`/api/agents/${id}/status`, {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ status, reason: 'human_ui_control' })
+  })).json();
+  renderState(data.state);
+  showOutput(`Human Control: ${id} -> ${status}`, data.result);
+}
+async function killSwitch() { renderState(await (await fetch('/api/kill-switch', { method: 'POST' })).json()); }
+async function resumeAll() { renderState(await (await fetch('/api/resume-all', { method: 'POST' })).json()); }
+async function resetNet() {
+  renderState(await (await fetch('/api/reset', { method: 'POST' })).json());
+  document.getElementById('outBox').classList.remove('show');
+}
+async function verifyLedger() {
+  const r = await (await fetch('/api/ledger/verify')).json();
+  showOutput('SHA-256 Hash-Chain Integrity Verification', r);
+}
+
+load();
+</script>
+</body>
+</html>
