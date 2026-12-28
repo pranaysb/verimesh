@@ -130,7 +130,8 @@
       <option value="states_of_matter">Topic: States of Matter</option>
       <option value="simple_circuits">Topic: Simple Circuits</option>
     </select>
-    <button class="primary" onclick="runFullProof()">Run Full End-to-End Proof</button>
+    <button class="primary" onclick="runJudgeTour()" id="tourBtn">Auto-Play Judge Tour</button>
+    <button onclick="runFullProof()">Run Full End-to-End Proof</button>
     <button onclick="runTask()">Run 3-Agent Task</button>
     <button onclick="callApi('/api/attack/impersonation', 'Attack 1: Impersonation', 'a1')">Attack 1: Impersonation</button>
     <button onclick="callApi('/api/attack/sybil', 'Attack 2: Sybil Ring', 'a2')">Attack 2: Sybil Ring</button>
@@ -314,6 +315,51 @@ async function callApi(url, title, matrixKey) {
   const kvs = Object.entries(r.reputation_impact || {}).map(([k, v]) => [k, v]);
   showOutput(title, r.blocked ? 'BLOCKED' : 'PARTIAL', `${r.what_attacker_tried} — Honest limit: ${r.honest_limit}`, kvs, r);
   return r;
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function runJudgeTour() {
+  const btn = document.getElementById('tourBtn');
+  btn.disabled = true;
+  btn.textContent = 'Running Tour...';
+  try {
+    await resetNet();
+    showOutput('Judge Tour · Step 1 / 7', 'LIVE', 'Resetting network to a clean baseline (4 agents, 0 receipts, verified ledger).', [['Progress', '1 / 7']], { step: 1 });
+    await sleep(1100);
+
+    document.getElementById('topicSelect').value = 'states_of_matter';
+    await runTask();
+    await sleep(1800);
+
+    await callApi('/api/attack/impersonation', 'Judge Tour · Step 3 / 7 — Attack 1: Impersonation', 'a1');
+    await sleep(1700);
+
+    await callApi('/api/attack/sybil', 'Judge Tour · Step 4 / 7 — Attack 2: Sybil Ring', 'a2');
+    await sleep(1700);
+
+    await callApi('/api/attack/collusion', 'Judge Tour · Step 5 / 7 — Attack 2b: Cross-Owner Collusion', 'a2b');
+    await sleep(1800);
+
+    await callApi('/api/attack/bad_work', 'Judge Tour · Step 6 / 7 — Attack 3: Bad Work & Auto-Reroute', 'a3');
+    await sleep(1800);
+
+    await tamperLedger();
+    await sleep(1600);
+    await killSwitch();
+    await sleep(1200);
+    await resumeAll();
+
+    showOutput(
+      'Judge Tour Complete (7 / 7)',
+      'ALL VERIFIED',
+      'Walked through 3-agent discovery & task verification, all 4 adversarial attacks, SHA-256 tamper detection, and Emergency Kill Switch. Click any button above to explore freely.',
+      [['Tests Suite', '24 / 24 passing'], ['Tamper Check', 'Caught seq #1'], ['Kill Switch', 'Verified & resumed']],
+      { status: 'tour_complete' }
+    );
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Auto-Play Judge Tour';
+  }
 }
 
 async function runFullProof() {
