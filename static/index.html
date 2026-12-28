@@ -103,7 +103,8 @@
       <h1>VeriMesh</h1>
       <div class="sub">Ed25519 identity, autonomous discovery, Sybil-resistant trust, and tamper-evident audit for autonomous AI agents.</div>
     </div>
-    <div style="display:flex;gap:8px;align-items:center;">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <button class="primary" onclick="runJudgeTour()" id="tourBtn" style="padding:11px 18px;font-size:13.5px;font-weight:600;letter-spacing:0.01em;">&#9654; Auto-Play Judge Tour</button>
       <span class="status-pill" id="ledgerPill">Ledger: checking</span>
       <span class="status-pill solid" id="sysPill">Active</span>
     </div>
@@ -130,8 +131,7 @@
       <option value="states_of_matter">Topic: States of Matter</option>
       <option value="simple_circuits">Topic: Simple Circuits</option>
     </select>
-    <button class="primary" onclick="runJudgeTour()" id="tourBtn">Auto-Play Judge Tour</button>
-    <button onclick="runFullProof()">Run Full End-to-End Proof</button>
+    <button class="primary" onclick="runFullProof()">Run Full End-to-End Proof</button>
     <button onclick="runTask()">Run 3-Agent Task</button>
     <button onclick="callApi('/api/attack/impersonation', 'Attack 1: Impersonation', 'a1')">Attack 1: Impersonation</button>
     <button onclick="callApi('/api/attack/sybil', 'Attack 2: Sybil Ring', 'a2')">Attack 2: Sybil Ring</button>
@@ -358,7 +358,7 @@ async function runJudgeTour() {
     );
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Auto-Play Judge Tour';
+    btn.textContent = '▶ Auto-Play Judge Tour';
   }
 }
 
