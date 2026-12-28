@@ -7,3 +7,5 @@ __pycache__/
 recordings/
 *.mp4
 *.srt
+submission/
+.vercel

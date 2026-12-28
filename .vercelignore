@@ -1,0 +1,8 @@
+recordings/
+submission/
+*.mp4
+*.srt
+tests/
+docs/
+.git/
+__pycache__/
